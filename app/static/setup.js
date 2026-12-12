@@ -3,7 +3,7 @@
 const Setup = {
   st: null, i: 0, tok: '', members: [], v: {}, geo: [], err: '', kbDuring: false, kbAfter: false,
   TITLES: { welcome: 'Welcome', household: 'Your household', time: 'Time and units', weather: 'Weather location', members: 'Who lives here',
-    pin: 'Settings PIN', network: 'Who can open it', screens: 'Screens', integrations: 'Connect services', finish: 'All set' },
+    pin: 'Settings PIN', network: 'Who can open it', screens: 'Screens', integrations: 'Where things live', finish: 'All set' },
   hdr() { const h = {}; if (this.tok) h['X-Setup-Token'] = this.tok; if (S.pin) h['X-Hub-Pin'] = S.pin; return h; },
   async call(method, url, body) {
     const r = await fetch(url, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, this.hdr()), body: body === undefined ? undefined : JSON.stringify(body) });
@@ -78,14 +78,22 @@ const Setup = {
         <div class="stabs">${t.order.map(id => { const on = !t.hidden.includes(id), lab = (v.registry.find(r => r[0] === id) || [id, id])[1];
           return `<button class="stab ${on ? 'on' : ''}" data-tab="${id}"><span>${esc(lab)}</span><i>${on ? 'Shown' : 'Hidden'}</i></button>`; }).join('')}</div>
         <p class="muted">Cameras and Music start hidden until you connect them. Settings is always available.</p>`; }
-    if (s === 'integrations') return `<p>Connect these now or any time later from Settings.</p><div class="sopts">
-      ${[['calendar', 'Calendars', 'Google, iCloud, Outlook links and iCal feeds'], ['cameras', 'Cameras', 'Frigate, RTSP (bundled go2rtc), snapshot URLs'], ['music', 'Music', 'Plex, Jellyfin, Home Assistant speakers, Spotify']].map(([k, n, d]) =>
-        `<button class="sopt" data-int="${k}"><b>${n}</b><span>${d}</span></button>`).join('')}</div><p class="muted sm">Choosing one finishes setup and opens it.</p>`;
+    if (s === 'integrations') return `<div class="sorient"><div class="sologo">${window.Brand ? Brand.mark() : ''}</div><div>
+      <p class="slead">Welcome! Nothing else needs connecting right now.</p>
+      <p>Whenever you're ready, everything else is set up later in <b>Settings</b>:</p>
+      <ul class="slist">
+        <li><b>Calendar</b><span>Settings → Calendar &amp; Accounts: Google Calendar, plus iCloud, CalDAV and calendar links.</span></li>
+        <li><b>Music</b><span>Settings → Music: Plex, Jellyfin, Home Assistant speakers and Spotify.</span></li>
+        <li><b>Cameras</b><span>Settings → Cameras: your camera list and Connect Frigate.</span></li>
+        <li><b>Weather</b><span>Settings → Weather: your location and units.</span></li>
+        <li><b>Also there</b><span>Appearance, Chores &amp; Rewards, People, Security and Backup &amp; Restore.</span></li>
+      </ul>
+      <p class="muted sm">Tap Next to continue.</p></div></div>`;
     if (s === 'finish') return `<p class="slead">${esc(APP_NAME())} is ready.</p><p>Back up regularly: Settings → Backup &amp; Restore downloads your data. With Docker, also back up the <code>clearsky-data</code> volume, including <code>secret.key</code> (without it, saved sign-ins must be re-entered).</p>`;
     return '';
   },
   paint() {
-    const s = this.step(), last = s === 'finish', first = s === 'welcome', skippable = ['household', 'weather', 'members', 'pin', 'integrations'].includes(s);
+    const s = this.step(), last = s === 'finish', first = s === 'welcome', skippable = ['household', 'weather', 'members', 'pin'].includes(s);
     let root = $('#setupRoot'); if (!root) { root = document.createElement('div'); root.id = 'setupRoot'; document.body.appendChild(root); }
     root.innerHTML = `<div class="setup"><div class="setupcard panel glass">${first ? this.kbSwitches() : ''}${this.dots()}<h2>${this.TITLES[s]}</h2><div class="sbody">${this.body()}</div>
       ${this.err ? `<p class="serr">${esc(this.err)}</p>` : ''}
@@ -108,7 +116,6 @@ const Setup = {
     all('.sw').forEach(b => b.onclick = () => { all('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); });
     all('[data-delm]').forEach(b => b.onclick = () => this.guard(async () => { await this.call('DELETE', '/api/setup/members/' + b.dataset.delm); this.members = await GET('/api/members'); this.paint(); }));
     all('[data-g]').forEach(b => b.onclick = () => { const g = this.geo[+b.dataset.g]; Object.assign(v.weather, { name: g.name, lat: g.lat, lon: g.lon }); this.paint(); });
-    all('[data-int]').forEach(b => b.onclick = () => this.guard(async () => { await this.save('screens'); await this.finish(b.dataset.int); }));
     if (q('#sGeoGo')) { const go = () => this.guard(async () => { this.geo = (await GET('/api/setup/geocode?q=' + encodeURIComponent(q('#sGeo').value))).results; if (!this.geo.length) this.err = 'No matches. Try a larger town nearby.'; this.paint(); });
       q('#sGeoGo').onclick = go; q('#sGeo').onkeydown = e => { if (e.key === 'Enter') go(); }; }
     if (q('#sAddM')) q('#sAddM').onclick = () => this.guard(async () => { const name = q('#sMem').value.trim(); if (!name) throw new Error('Enter a name');
@@ -132,12 +139,12 @@ const Setup = {
     else if (s === 'pin' && !skip && !this.st.pin_set) { const a = $('#sPin1').value, b = $('#sPin2').value;
       if (!/^\d{4,8}$/.test(a)) throw new Error('Use 4 to 8 digits, or skip'); if (a !== b) throw new Error('The PINs don’t match');
       await this.call('PUT', '/api/setup/step/pin', { pin: a }); S.pin = a; sessionStorage.setItem('hubpin', a); this.st.pin_set = true; }
-    else if (s === 'finish') return this.finish('');
+    else if (s === 'finish') return this.finish();
     else await this.save(s);
     this.i++; this.paint();
   },
-  async finish(cat) { await this.call('PUT', '/api/setup/step/finish', {}); sessionStorage.removeItem('hubSetupTok');
-    location.replace(cat ? '/#settings/' + cat : '/'); }
+  async finish() { await this.call('PUT', '/api/setup/step/finish', {}); sessionStorage.removeItem('hubSetupTok');
+    location.replace('/'); }
 };
 function APP_NAME() { return (window.HUBCFG && HUBCFG.appName) || 'Clearsky'; }
 window.Setup = Setup;

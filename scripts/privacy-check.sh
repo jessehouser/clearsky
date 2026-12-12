@@ -2,7 +2,7 @@
 # Private-data check for this repository. Fails on anything that looks like a real home network address, a personal email,
 # a Plex relay hostname, a token, a private key or a Google calendar id. Generic patterns only; documented example values are
 # allowlisted below. Optional: PRIVACY_TERMS_FILE=/path/terms.txt (one term per line, kept OUTSIDE the repo) adds your own
-# names and hostnames to the scan; hits are reported by file only. The copyright line (LICENSE, README) is the one allowed hit.
+# names and hostnames to the scan; hits are reported by file only. The copyright line (LICENSE, README) and .github/FUNDING.yml (the repository owner's own funding link) are the allowed hits.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 fail=0
@@ -28,7 +28,7 @@ scan 'Google calendar id' '[A-Za-z0-9._-]+@group\.calendar\.google\.com' '^$'
 SLUG="${GITHUB_REPOSITORY:-$(git remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##')}"
 noslug() { if [ -n "$SLUG" ]; then sed "s#${SLUG%%/*}/#<owner>/#Ig"; else cat; fi; }
 if [ -n "${PRIVACY_TERMS_FILE:-}" ] && [ -s "$PRIVACY_TERMS_FILE" ]; then
-  out=$( { grep -nHiF -f "$PRIVACY_TERMS_FILE" "${TEXT[@]}" 2>/dev/null | noslug | grep -iF -f "$PRIVACY_TERMS_FILE" | grep -vE '^(LICENSE:[0-9]+:Copyright \(C\) [0-9]{4} |README\.md:[0-9]+:Copyright \(C\) [0-9]{4} )'
+  out=$( { grep -nHiF -f "$PRIVACY_TERMS_FILE" "${TEXT[@]}" 2>/dev/null | noslug | grep -iF -f "$PRIVACY_TERMS_FILE" | grep -vE '^\.github/FUNDING\.yml:[0-9]+:' | grep -vE '^(LICENSE:[0-9]+:Copyright \(C\) [0-9]{4} |README\.md:[0-9]+:Copyright \(C\) [0-9]{4} )'
           for b in "${BIN[@]}"; do strings -n 4 "$b" | grep -iF -f "$PRIVACY_TERMS_FILE" | sed "s#^#$b:bin:#"; done
           printf '%s\n' "${ALL[@]}" | grep -iF -f "$PRIVACY_TERMS_FILE" | sed 's#^#filename:#'; } || true)
   [ -z "$out" ] || report 'local term' <<<"$(wc -l <<<"$out") hit(s) in: $(cut -d: -f1 <<<"$out" | sort -u | tr '\n' ' ')"
