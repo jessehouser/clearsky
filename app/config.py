@@ -13,6 +13,7 @@ def _legacy(new, old):
 
 DATA_DIR = os.environ.get('HUB_DATA_DIR', '').strip() or _legacy('/var/lib/clearsky', '/var/lib/hub')   # one directory for db, backups, photos, caches (Docker: /data)
 DB_FILE = os.environ.get('HUB_DB', '').strip() or _legacy(os.path.join(DATA_DIR, 'clearsky.db'), os.path.join(DATA_DIR, 'hub.db'))
+LEGACY_LAYOUT = os.path.basename(DB_FILE) == 'hub.db'   # pre-rename install (hub.db): keeps writing householdhub-export files
 
 def _db(key):
     """Read one household setting straight from the DB file (read-only); None when the DB or key doesn't exist yet."""

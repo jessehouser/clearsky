@@ -489,6 +489,7 @@ body.nf-open .vidpip{z-index:63}
 .wxb.on{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,transparent),color-mix(in srgb,var(--accent2) 60%,transparent));border-color:rgba(var(--ink),.5)}
 .wxb:active{transform:scale(.95)}
 .wxstat{position:absolute;top:.75rem;right:.75rem;z-index:800;padding:.625rem .875rem;border-radius:.875rem;background:rgba(18,22,44,.78);backdrop-filter:blur(.625rem);font-size:.9375rem;max-width:46%}
+.wxstat.wxnote{top:auto;right:auto;left:50%;bottom:1rem;transform:translateX(-50%);max-width:calc(100% - 2rem);min-height:2.75rem;color:var(--accent);font:inherit;font-weight:600;border:0;cursor:pointer}  /* v=68: weather location not set */
 .wxloop{position:absolute;top:4.75rem;right:.75rem;z-index:800;padding:.5rem .875rem;border-radius:.75rem;background:rgba(18,22,44,.82);font-weight:700;font-size:1.125rem}
 .wxleg{position:absolute;left:.75rem;bottom:2.125rem;z-index:800;border-radius:1rem;background:rgba(18,22,44,.82);backdrop-filter:blur(.625rem);font-size:.875rem;max-width:16.25rem;overflow:hidden}
 .wxlh{display:block;width:100%;min-height:2.75rem;padding:0 .875rem;text-align:left;background:none;border:0;color:#fff;font-size:1rem;font-weight:700;cursor:pointer}

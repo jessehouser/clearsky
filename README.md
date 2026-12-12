@@ -1,97 +1,157 @@
 # Clearsky
 
-A self-hosted family calendar and home dashboard for a kitchen-wall touchscreen: shared calendar, chores and rewards, meal
-planning, kitchen timers, cameras, weather radar and music, in one web app. Touch-first, it scales from a wall display to a
-tablet or phone and ships seven themes.
+**A self-hosted family calendar and home dashboard for the kitchen wall.** One web app for the shared calendar, chores and
+rewards, meal planning, timers, cameras, weather radar and music. Touch-first, it runs on a wall display, a tablet or a phone,
+and everything stays on your own network.
 
-![Weather radar and forecast](docs/screenshots/weather.png)
+![Clearsky calendar on a wall display](docs/screenshots/hero.png)
+<sub>All screenshots use demo data.</sub>
 
-| Chores and rewards | Meals |
-|---|---|
-| ![Chores](docs/screenshots/chores.png) | ![Meals](docs/screenshots/meals.png) |
+## Highlights
 
-*(Screenshots use demo data.)*
+- **Calendar**: Google Calendar (two-way), plus read-only iCloud, CalDAV and iCal links, with Month, Week, Day and Agenda views
+- **Chores and rewards**: assignments and rotations, points, weekly winners and reward picks; completion is celebrated, nothing is punished
+- **Meals**: week plan, recipes (import from a link), meal prep, groceries and kitchen timers
+- **Cameras**: Frigate, RTSP (through the optional bundled go2rtc), MJPEG and snapshot URLs, with configurable layouts
+- **Weather**: forecast, NEXRAD radar loop and NWS warnings, cached on the server
+- **Music**: Plex, Jellyfin, Home Assistant speakers and Spotify, with a mini player that never covers your content
+- **Made for the wall**: seven themes, UI scale, on-screen keyboard, tabs you can reorder or hide, optional PIN, and no device sniffing
+- **Yours**: one SQLite database in one folder, secrets encrypted at rest, JSON backup and restore, home-network-only access by default
+
+<table>
+<tr>
+<td width="33%"><img src="docs/screenshots/chores.png" alt="Chores and rewards"><br><sub>Chores and rewards</sub></td>
+<td width="33%"><img src="docs/screenshots/meals.png" alt="Meal plan"><br><sub>Meal plan</sub></td>
+<td width="33%"><img src="docs/screenshots/weather.png" alt="Weather radar"><br><sub>Weather radar</sub></td>
+</tr>
+</table>
+
+## Themes
+
+Pick one in Settings → Appearance. Each theme restyles the whole app.
+
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/themes/glass.png" alt="Liquid Glass"><br><sub>Liquid Glass</sub></td>
+<td align="center"><img src="docs/screenshots/themes/flat.png" alt="Flat"><br><sub>Flat</sub></td>
+<td align="center"><img src="docs/screenshots/themes/paper.png" alt="Paper"><br><sub>Paper</sub></td>
+<td align="center"><img src="docs/screenshots/themes/terminal.png" alt="Ship Terminal"><br><sub>Ship Terminal</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/themes/pipboy.png" alt="Wasteland"><br><sub>Wasteland</sub></td>
+<td align="center"><img src="docs/screenshots/themes/freighter.png" alt="Freighter"><br><sub>Freighter</sub></td>
+<td align="center"><img src="docs/screenshots/themes/contrast.png" alt="High Contrast"><br><sub>High Contrast</sub></td>
+<td></td>
+</tr>
+</table>
+
+It scales down to a phone too:
+
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/phone-glass.png" width="220" alt="Calendar on a phone"></td>
+<td align="center"><img src="docs/screenshots/phone-paper.png" width="220" alt="Chores on a phone, Paper theme"></td>
+<td align="center"><img src="docs/screenshots/phone-terminal.png" width="220" alt="Calendar on a phone, Ship Terminal theme"></td>
+</tr>
+</table>
 
 ## Quick start
 
-**Docker Compose** (recommended)
-```sh
-git clone https://github.com/jessehouser/clearsky.git && cd clearsky
-docker compose up -d            # open http://<this-host>:8000 and follow the setup wizard
-```
+**One-line install** on Debian or Ubuntu (a VM, an LXC container or bare metal):
 
-**One-line install** (Debian/Ubuntu, VM, LXC or bare metal)
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash
 ```
-> The one-liner only works once this repository is public. Until then, clone it with your account and run
-> `sudo bash install.sh` from inside the clone.
 
-## What is in it
+It installs Python 3.11+ and ffmpeg, creates a `clearsky` service user and a hardened `clearsky.service`, and prints the address and a
+one-time setup token. Open the address and the setup wizard walks you through household, members, location, an optional PIN,
+integrations and which screens to show.
 
-- **Calendar**: Google Calendar (service account or sign-in), plus read-only iCloud, CalDAV and iCal links
-- **Chores and rewards**: assignments, points, weekly winners, reward picks
-- **Meals**: week plan, recipes (import from a link), meal prep, groceries, kitchen timers
-- **Cameras**: Frigate, RTSP (through the optional bundled go2rtc), MJPEG or snapshot URLs; layouts
-- **Weather**: forecast (Open-Meteo), NEXRAD radar loop and NWS warnings, cached on the server
-- **Music**: Plex, Jellyfin, Home Assistant speakers, Spotify (Advanced)
-- **Settings**: tabs you can reorder or hide, themes, UI scale, on-screen keyboard, optional PIN, backup and restore (JSON)
-
-## Install with Docker
-
-- Everything lives in one volume (`clearsky-data` at `/data`): database, backups, photos, reward images, caches and `secret.key`.
-  Back up the volume; without `secret.key`, saved sign-ins have to be re-entered.
-- No reverse proxy is needed: the app serves its own WebSockets, streams, photos and upload limit (`HUB_MAX_BODY_MB`, default 20).
-- Cameras without Frigate: copy `go2rtc.yaml.example` to `go2rtc.yaml`, set `CLEARSKY_GO2RTC_URL=http://go2rtc:1984`, then
-  `docker compose --profile cameras up -d`. go2rtc stays on the internal network; add cameras in Settings as type RTSP.
-- Prebuilt image (amd64 and arm64): set `CLEARSKY_IMAGE=ghcr.io/jessehouser/clearsky:main`, then `docker compose pull && docker compose up -d`.
-- Upgrade: `git pull && docker compose up -d --build` (or pull the image). The database is snapshotted to `/data/backups`
-  before any migration, and a newer database refuses to start on older code.
-- Access is limited to the home network. Locked out? Set `HUB_NETGUARD=off` (or add a network to `HUB_ALLOW_CIDRS`) and restart.
-
-## Install without Docker (Debian/Ubuntu/LXC)
+**Docker Compose** builds the image from this folder:
 
 ```sh
-sudo bash install.sh                 # from a clone: Python 3.11+, ffmpeg, user 'clearsky', /opt/clearsky, /etc/clearsky, /var/lib/clearsky, clearsky.service
-sudo bash install.sh --upgrade       # snapshot the database, update app and packages, restart
+git clone https://github.com/jessehouser/clearsky.git && cd clearsky
+docker compose up -d --build        # open http://<this-host>:8000
+docker compose logs clearsky        # the first-run setup token is printed here
+```
+
+A prebuilt multi-architecture image (amd64 and arm64, so Raspberry Pi works too) is published to GitHub Container Registry and can be pulled
+anonymously. It follows the `main` branch; there are no release tags yet:
+
+```sh
+CLEARSKY_IMAGE=ghcr.io/jessehouser/clearsky:main docker compose pull
+CLEARSKY_IMAGE=ghcr.io/jessehouser/clearsky:main docker compose up -d --no-build
+```
+
+## Install details
+
+**Docker**
+- Everything lives in one volume (`clearsky-data` at `/data`): database, backups, photos, reward images, caches and `secret.key`.
+  Back up the volume; without `secret.key`, saved sign-ins have to be entered again.
+- No reverse proxy is needed. The app serves its own WebSockets, streams, photos and upload limit (`HUB_MAX_BODY_MB`, default 20).
+- Cameras without Frigate: copy `go2rtc.yaml.example` to `go2rtc.yaml`, set `CLEARSKY_GO2RTC_URL=http://go2rtc:1984`, then run
+  `docker compose --profile cameras up -d`. go2rtc stays on the internal network; add cameras in Settings as type RTSP.
+- Upgrade: `git pull && docker compose up -d --build` (or pull the image again). The database is snapshotted to `/data/backups`
+  before any migration, and a newer database refuses to start on older code.
+
+**install.sh** (from a clone, or piped as above)
+
+```sh
+sudo bash install.sh                 # install or repair; safe to run again, never overwrites the config file or the key
+sudo bash install.sh --upgrade       # snapshot the database, update the app and packages, restart
 curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade
 ```
 
-Options: `--port N`, `--with-nginx` (optional reverse proxy on :80), `--no-start` (containers without systemd), `--ref REF`,
-`--yes` (no prompts; piped installs read prompts from the terminal and fall back to defaults). Safe to run again; it never
-overwrites the config file or the key. The output ends with the URL and the first-run setup token.
+Options: `--port N`, `--with-nginx` (optional reverse proxy on :80), `--no-start` (containers without systemd), `--ref REF`, `--yes`
+(no prompts; piped installs read prompts from the terminal and fall back to defaults). Files: `/opt/clearsky`,
+`/etc/clearsky`, `/var/lib/clearsky`. Back up `/var/lib/clearsky` and `/etc/clearsky/secret.key`.
 
-### Troubleshooting the installer
+**Access**: Clearsky only answers devices on your home network. Locked out? Set `HUB_NETGUARD=off` (or add a network to
+`HUB_ALLOW_CIDRS`) and restart. Don't expose it to the internet without a VPN or an authenticating proxy in front.
 
-- **"Permission denied" / "os error 13"**: run it with sudo (`sudo bash install.sh`, or `| sudo bash`); piping into plain `bash` as a normal user can't work.
-  The installer checks this first and says so. Run it with `bash install.sh` if the file lost its executable bit (e.g. a ZIP download).
-- **Windows**: install.sh is for Linux. Use Docker Desktop (`docker compose up -d`), or open an Ubuntu (WSL) terminal and work from the
-  Linux filesystem (`cd ~`), not `/mnt/c`. A Windows checkout can turn scripts into CRLF line endings; the repo's `.gitattributes`
-  keeps `*.sh` as LF, and if you already have a CRLF copy run `sed -i 's/\r$//' install.sh`.
+## Integrations
+
+| | | Guide |
+|---|---|---|
+| Calendar | Google Calendar (service account or sign-in), iCloud, CalDAV, iCal/ICS links | [Google](docs/integrations/google-calendar.md), [iCloud, CalDAV and links](docs/integrations/calendar-links.md) |
+| Cameras | Frigate, RTSP via go2rtc, MJPEG, snapshot URLs | [Frigate](docs/integrations/frigate.md), [RTSP and MJPEG](docs/integrations/cameras-rtsp.md) |
+| Music | Plex, Jellyfin, Home Assistant speakers, Spotify (Advanced) | [Plex](docs/integrations/plex.md), [Jellyfin](docs/integrations/jellyfin.md), [Home Assistant](docs/integrations/home-assistant.md), [Spotify](docs/integrations/spotify.md) |
+| Weather | Open-Meteo forecast, NEXRAD radar, NWS warnings | no setup, just pick a location |
+
+Sign-ins are entered in Settings, stored encrypted, and never sent to the browser.
+
+## Configuration
+
+Most things are set in the app under Settings. Environment options (paths, network access, optional integrations) are listed in
+[`.env.example`](.env.example) and the [configuration reference](docs/configuration.md); install.sh keeps them in
+`/etc/clearsky/clearsky.env`, Docker takes them under `environment:` in `compose.yaml`. See also
+[upgrading](docs/upgrade.md) and [backup and restore](docs/backup-restore.md).
+
+## Troubleshooting
+
+- **"Permission denied" / "os error 13" from install.sh**: run it with sudo (`sudo bash install.sh`, or `| sudo bash`); piping into plain
+  `bash` as a normal user can't work. The installer checks this first and says so. Use `bash install.sh` if the file lost its executable bit
+  (for example from a ZIP download).
+- **Windows**: install.sh is for Linux. Use Docker Desktop (`docker compose up -d --build`), or open an Ubuntu (WSL) terminal and work from the Linux
+  filesystem (`cd ~`), not `/mnt/c`. A Windows checkout can turn scripts into CRLF line endings; the repo's `.gitattributes` keeps `*.sh` as LF, and a CRLF
+  copy is fixed with `sed -i 's/\r$//' install.sh`.
+- **Install prompts**: a first install asks for the port and whether to put nginx in front. It reads your answers from the terminal even when piped, and prints progress as it goes. `--yes` skips both questions and takes the defaults (port 8000, no nginx); the full log is `/var/log/clearsky-install.log`.
 - **noexec `/tmp` or `/opt`**: the installer picks a temp folder that allows running programs; if none exists, set `TMPDIR` to one.
-- **Service won't start**: `journalctl -u clearsky -n 50`.
+- **Service won't start**: `journalctl -u clearsky -n 50` (Docker: `docker compose logs clearsky`).
+- **Can't open the page from another device**: the default access rule only allows home-network addresses; see Access above.
 
-## Configure
+## Contributing
 
-Settings and sign-ins are made in the app. Environment options (paths, network access, optional integrations) are listed in
-`.env.example` and the [configuration reference](docs/configuration.md). install.sh keeps them in `/etc/clearsky/clearsky.env`.
-
-## Docs
-
-[Configuration reference](docs/configuration.md) · [Upgrading](docs/upgrade.md) · [Backup and restore](docs/backup-restore.md) ·
-Integrations: [Google Calendar](docs/integrations/google-calendar.md), [iCloud/CalDAV/iCal](docs/integrations/calendar-links.md),
-[Frigate](docs/integrations/frigate.md), [RTSP/MJPEG cameras](docs/integrations/cameras-rtsp.md), [Plex](docs/integrations/plex.md),
-[Jellyfin](docs/integrations/jellyfin.md), [Home Assistant](docs/integrations/home-assistant.md), [Spotify](docs/integrations/spotify.md)
-
-[Contributing](CONTRIBUTING.md) (commits need a DCO sign-off) · [Security](SECURITY.md)
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md); commits need a DCO sign-off (`git commit -s`).
+Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
 Clearsky is free software under the GNU Affero General Public License, version 3 or (at your option) any later version
-(SPDX: `AGPL-3.0-or-later`). See [LICENSE](LICENSE). If you run a modified version for others over a network, offer them
-its source (Settings → About links to it).
+(SPDX: `AGPL-3.0-or-later`); see [LICENSE](LICENSE). If you run a modified version for others over a network, offer them its
+source; Settings → About links to it.
 
 Copyright (C) 2026 Jesse Houser
 
-Bundled third-party files keep their own licenses: Leaflet (BSD-2-Clause, `app/static/vendor/leaflet/LICENSE`),
-hls.js (Apache-2.0) and the fonts in `app/static/fonts` (SIL Open Font License 1.1, license texts beside them).
+Bundled third-party files keep their own licenses: Leaflet (BSD-2-Clause, `app/static/vendor/leaflet/LICENSE`), hls.js (Apache-2.0)
+and the fonts in `app/static/fonts` (SIL Open Font License 1.1, license texts beside them).
