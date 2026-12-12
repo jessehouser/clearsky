@@ -1,7 +1,7 @@
 /* First-run setup wizard (v=63). Runs only when the server says setup is needed (a brand-new database); every existing
    install is marked complete by migration 2, so this never appears there. Steps save as you go, so a reload resumes. */
 const Setup = {
-  st: null, i: 0, tok: '', members: [], v: {}, geo: [], err: '',
+  st: null, i: 0, tok: '', members: [], v: {}, geo: [], err: '', kbDuring: false, kbAfter: false,
   TITLES: { welcome: 'Welcome', household: 'Your household', time: 'Time and units', weather: 'Weather location', members: 'Who lives here',
     pin: 'Settings PIN', network: 'Who can open it', screens: 'Screens', integrations: 'Connect services', finish: 'All set' },
   hdr() { const h = {}; if (this.tok) h['X-Setup-Token'] = this.tok; if (S.pin) h['X-Hub-Pin'] = S.pin; return h; },
@@ -11,8 +11,23 @@ const Setup = {
     if (!r.ok) { const e = new Error(j.detail || j.error || ('Error ' + r.status)); e.status = r.status; throw e; }
     return j;
   },
+  /* v=66 keyboard switches (step 1). During setup: off unless switched on (kept for this tab only). After setup: the device's own
+     on-screen keyboard preference, the same one Settings -> Appearance edits (localStorage 'hubOsk'), defaulting to on only for a
+     device whose every pointer is coarse. A capability query, not device detection. */
+  touchOnly() { try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; } },
+  kbInit() {
+    try { this.kbDuring = sessionStorage.getItem('hubSetupKb') === 'on'; } catch (e) {}
+    let pref = null; try { pref = localStorage.getItem('hubOsk'); } catch (e) {}
+    this.kbAfter = pref ? pref === 'on' : this.touchOnly();
+    if (!pref) { try { localStorage.setItem('hubOsk', this.kbAfter ? 'on' : 'off'); } catch (e) {} }
+  },
+  kbSwitches() {
+    const row = (k, on, t, d) => `<button type="button" class="sswitch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-kb="${k}"><span><b>${t}</b><i>${d}</i></span><em aria-hidden="true"></em></button>`;
+    return `<div class="skb">${row('during', this.kbDuring, 'Use on-screen keyboard during setup', 'Off: type with this device’s own keyboard.')}
+      ${row('after', this.kbAfter, 'Use on-screen keyboard after setup', 'Saved for this device. Change it any time in Settings → Appearance.')}</div>`;
+  },
   async start() {
-    document.body.classList.add('setupmode');
+    document.body.classList.add('setupmode'); this.kbInit();
     this.tok = new URLSearchParams(location.search).get('token') || sessionStorage.getItem('hubSetupTok') || '';
     this.st = await GET('/api/setup/status'); this.v = this.st.values;
     if (!this.st.needed) { location.replace('/'); return; }
@@ -72,7 +87,7 @@ const Setup = {
   paint() {
     const s = this.step(), last = s === 'finish', first = s === 'welcome', skippable = ['household', 'weather', 'members', 'pin', 'integrations'].includes(s);
     let root = $('#setupRoot'); if (!root) { root = document.createElement('div'); root.id = 'setupRoot'; document.body.appendChild(root); }
-    root.innerHTML = `<div class="setup"><div class="setupcard panel glass">${this.dots()}<h2>${this.TITLES[s]}</h2><div class="sbody">${this.body()}</div>
+    root.innerHTML = `<div class="setup"><div class="setupcard panel glass">${first ? this.kbSwitches() : ''}${this.dots()}<h2>${this.TITLES[s]}</h2><div class="sbody">${this.body()}</div>
       ${this.err ? `<p class="serr">${esc(this.err)}</p>` : ''}
       <div class="sfoot">${first ? '<span></span>' : '<button class="btn" id="sBack">Back</button>'}<span class="sgrow"></span>
       ${skippable ? `<button class="btn" id="sSkip">${s === 'pin' ? 'Skip (no PIN)' : 'Skip'}</button>` : ''}<button class="btn primary" id="sNext">${last ? 'Finish' : first ? 'Start' : 'Next'}</button></div></div></div>`;
@@ -82,6 +97,10 @@ const Setup = {
     const v = this.v, q = s => root.querySelector(s), all = s => [...root.querySelectorAll(s)];
     all('.seg[data-k] button').forEach(b => b.onclick = () => { const k = b.parentNode.dataset.k, val = b.dataset.v;
       if (k === 'units') v.weather.units = val; else if (k === 'clock24') v.clock24 = val === 'true'; else v.week_start = +val; this.keep(); this.paint(); });
+    all('[data-kb]').forEach(b => b.onclick = () => { const during = b.dataset.kb === 'during', on = !b.classList.contains('on');
+      if (during) { this.kbDuring = on; try { sessionStorage.setItem('hubSetupKb', on ? 'on' : 'off'); } catch (e) {} }
+      else { this.kbAfter = on; try { localStorage.setItem('hubOsk', on ? 'on' : 'off'); } catch (e) {} }
+      b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); if (during) oskReapply(); });
     all('[data-ng]').forEach(b => b.onclick = () => { v.netguard = b.dataset.ng; this.paint(); });
     all('[data-tab]').forEach(b => b.onclick = () => { const h = v.tabs.hidden, id = b.dataset.tab, k = h.indexOf(id);
       if (k >= 0) h.splice(k, 1); else if (v.tabs.order.length - h.length > 1) h.push(id); else return toast('Keep at least one screen'); this.paint(); });
