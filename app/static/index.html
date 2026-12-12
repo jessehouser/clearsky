@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content, viewport-fit=cover">
+<meta name="theme-color" content="#0d1030">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hub">
+<meta name="application-name" content="Hub">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<title>Clearsky</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=1">
+<script>try{var t=localStorage.getItem("hubTheme");if(/^(glass|flat|paper|terminal|pipboy|contrast|freighter)$/.test(t)){document.documentElement.dataset.theme=t;var m={glass:"#0d1030",flat:"#11151d",paper:"#eae1cc",terminal:"#010703",pipboy:"#0b0700",contrast:"#000000",freighter:"#9fa19e"}[t];document.querySelector("meta[name=theme-color]").setAttribute("content",m)}}catch(e){}</script>
+<script>/* v=49 UI scale: apply the per-device preset (localStorage 'hubScale') before first paint so the page doesn't jump */
+try{var u=localStorage.getItem("hubScale");if(/^(80|90|110|125|150)$/.test(u||"")){document.documentElement.style.setProperty("--uscale",String(+u/100));document.documentElement.dataset.uiscale=u}}catch(e){}</script>
+<link rel="stylesheet" href="/style.css?v=65">
+<link rel="stylesheet" href="/themes.css?v=65">
+</head>
+<body>
+<div class="bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i></div>
+<div class="wxl fog"><i></i></div><div class="wxl clouds"><i></i><i></i><i></i></div><div class="wxl flash"></div>
+<nav class="rail glass" id="rail"></nav>
+<header class="top" id="top">
+  <div class="clock"><div id="clockTime">--:--</div><div id="clockDate"></div></div>
+  <div class="wx glass-soft" id="wx"></div>
+</header>
+<main id="main"></main>
+<div id="modalRoot"></div>
+<div id="osk" class="osk glass hidden"></div>
+<div id="toast" class="toast hidden"></div>
+<div id="dim" class="dim hidden"></div>
+<script src="/config.js"></script>
+<script src="/brand.js?v=65"></script>
+<script src="/theme.js?v=65"></script>
+<script src="/precip.js?v=65"></script>
+<script src="/fanfare.js?v=65"></script>
+<script src="/ficons.js?v=65"></script>
+<script src="/app.js?v=65"></script>
+<script src="/music.js?v=65"></script>
+<script src="/vendor/leaflet/leaflet.js?v=1"></script>
+<script src="/weather.js?v=65"></script>
+<script src="/rewards.js?v=65"></script>
+<script src="/backup.js?v=65"></script>
+<script src="/uitheme.js?v=65"></script>
+<script src="/timers.js?v=65"></script>
+<script src="/setup.js?v=65"></script>
+</body>
+</html>

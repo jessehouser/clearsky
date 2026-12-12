@@ -1,0 +1,10 @@
+# Copy to go2rtc.yaml for `docker compose --profile cameras up -d`, then add each camera in Clearsky
+# Settings > Cameras as type RTSP with the stream name used here.
+api:
+  listen: ":1984"
+rtsp:
+  listen: ""        # not needed: Clearsky reads streams over the internal API
+webrtc:
+  listen: ""
+streams:
+  # front_door: rtsp://user:password@192.168.1.50:554/stream1

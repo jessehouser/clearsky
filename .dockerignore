@@ -1,0 +1,9 @@
+.git
+**/__pycache__
+tests
+*.db
+*.env
+hub.env*
+.env*
+.github
+docs/screenshots

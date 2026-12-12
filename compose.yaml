@@ -1,0 +1,35 @@
+# Clearsky: docker compose up -d   (open http://<this-host>:8000)
+# Cameras without Frigate: docker compose --profile cameras up -d   (bundled go2rtc; streams in go2rtc.yaml)
+# Upgrade: docker compose pull && docker compose up -d   (the database is snapshotted before any migration)
+# Back up the clearsky-data volume, and especially /data/secret.key: without it, saved sign-ins can't be decrypted.
+services:
+  clearsky:
+    image: ${CLEARSKY_IMAGE:-clearsky:latest}
+    build: .
+    container_name: clearsky
+    restart: unless-stopped
+    ports:
+      - "${CLEARSKY_PORT:-8000}:8000"
+    volumes:
+      - clearsky-data:/data
+    environment:
+      HUB_TZ: ${TZ:-}                 # e.g. America/Chicago (the setup wizard can also set it)
+      HUB_GO2RTC_URL: ${CLEARSKY_GO2RTC_URL:-}   # set to http://go2rtc:1984 when using the cameras profile
+      # HUB_NETGUARD: "off"           # escape hatch if you lock yourself out (default: home network only)
+      # HUB_ALLOW_CIDRS: "100.64.0.0/10"   # extra allowed networks, e.g. a VPN
+    networks: [clearsky]
+
+  go2rtc:
+    image: alexxit/go2rtc:1.9.9
+    profiles: [cameras]
+    container_name: clearsky-go2rtc
+    restart: unless-stopped
+    volumes:
+      - ./go2rtc.yaml:/config/go2rtc.yaml:ro
+    networks: [clearsky]          # internal only: the hub relays streams, nothing is published
+
+volumes:
+  clearsky-data:
+
+networks:
+  clearsky:

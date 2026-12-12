@@ -1,0 +1,35 @@
+# secrets and local config
+hub.env
+*.env
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+google-sa*.json
+*service-account*.json
+*credentials*.json
+*token*.json
+# data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+backups/
+backup-*/
+wxcache/
+imgcache/
+photos/
+rewards/
+# build / tooling
+node_modules/
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.tgz
+*.bak
+.DS_Store
+go2rtc.yaml

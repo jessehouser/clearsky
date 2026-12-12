@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+httpx
+icalendar
+recurring-ical-events
+python-dateutil
+python-multipart
+websockets
+curl_cffi
+cryptography
