@@ -1,5 +1,5 @@
 # Clearsky home dashboard. Build: docker build -t clearsky .   Run: see compose.yaml
-FROM python:3.11-slim
+FROM python:3.13-slim
 LABEL org.opencontainers.image.title="Clearsky" \
       org.opencontainers.image.source="https://github.com/jessehouser/clearsky" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
