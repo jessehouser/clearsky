@@ -197,7 +197,8 @@ window.addEventListener('storage', e => { if (e.key === 'hubScale' || e.key === 
    When on, text fields get inputmode="none" so the system keyboard stays closed and only the hub keyboard is used; a physical keyboard
    still types into the focused field. When off, fields keep their normal behaviour and the system keyboard may show. */
 const oskPref = () => { try { return localStorage.getItem('hubOsk') === 'off' ? 'off' : 'on'; } catch (e) { return 'on'; } };
-const oskEnabled = () => oskPref() === 'on';
+/* v=66 while the first-run wizard is open its own switch decides (default off); afterwards the per-device preference above does */
+const oskEnabled = () => (document.body.classList.contains('setupmode') && window.Setup) ? !!Setup.kbDuring : oskPref() === 'on';
 const nosOn = () => oskEnabled();
 function nosField(t) {
   if (!t || t.nodeType !== 1) return false;
@@ -214,6 +215,7 @@ function nosApply(root) {
     else if (n.hasAttribute('data-im0')) { const o = n.getAttribute('data-im0'); n.removeAttribute('data-im0'); if (o) n.setAttribute('inputmode', o); else n.removeAttribute('inputmode'); }
   });
 }
+function oskReapply() { if (!oskEnabled()) hideOsk(); nosApply(document.documentElement); }
 function nosInit() {
   nosApply(document.documentElement);
   new MutationObserver(ms => { for (const m of ms) m.addedNodes.forEach(n => { if (n.nodeType === 1) nosApply(n); }); }).observe(document.documentElement, { childList: true, subtree: true });
