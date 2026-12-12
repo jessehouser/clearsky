@@ -10,8 +10,15 @@ router = APIRouter(prefix='/api/backup')
 BACKUP_DIR = config.data_path('HUB_BACKUP_DIR', 'backups')
 IMG_DIR = config.data_path('HUB_REWARDS_DIR', 'rewards')
 PHOTOS = config.data_path('HUB_PHOTOS', 'photos')
-FORMAT, VERSION = 'clearsky-export', 1
-LEGACY_FORMATS = ('householdhub-export',)   # exports from installs made before the rename still import
+VERSION = 1
+FORMATS = ('clearsky-export', 'householdhub-export')   # both import; pre-rename (hub.db) installs keep writing the old id
+FORMAT = FORMATS[1] if config.LEGACY_LAYOUT else FORMATS[0]
+SNAP_GLOBS = ('hub-*.db', 'clearsky-premigrate-*.db')   # hub-* covers manual/before-import and pre-rename hub-premigrate snapshots
+
+def _snaps():
+    """All snapshot files, oldest first (by mtime; the prefixes differ so names don't sort by age)."""
+    ps = {p for g in SNAP_GLOBS for p in glob.glob(os.path.join(BACKUP_DIR, g))}
+    return sorted(ps, key=lambda p: (os.path.getmtime(p), p))
 KEEP = 30
 MAX_BYTES = 40 * 1024 * 1024
 
@@ -47,7 +54,7 @@ def snapshot(reason):
         with db._lock: db.conn.backup(dst)
         _need(dst.execute('PRAGMA integrity_check').fetchone()[0] == 'ok', 'Backup snapshot failed its integrity check', 500)
     finally: dst.close()
-    for old in sorted(glob.glob(os.path.join(BACKUP_DIR, 'hub-*.db')))[:-KEEP]:
+    for old in _snaps()[:-KEEP]:
         try: os.remove(old)
         except OSError: pass
     return path
@@ -94,13 +101,13 @@ def build_export(history=False, images=True):
 @router.get('/export')
 def export(history: int = 0, images: int = 1):
     data = build_export(bool(history), bool(images))
-    name = f'clearsky-export-{dt.datetime.now().strftime("%Y%m%d-%H%M")}{"-history" if history else ""}.json'
+    name = f'{FORMAT}-{dt.datetime.now().strftime("%Y%m%d-%H%M")}{"-history" if history else ""}.json'
     return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type='application/json', headers={'Content-Disposition': f'attachment; filename="{name}"'})
 
 def validate(data):
     """Returns (summary dict, errors list). Never touches the DB."""
     errs = []; warns = []
-    if not isinstance(data, dict) or data.get('format') not in (FORMAT,) + LEGACY_FORMATS: return None, ['This is not a hub export file.']
+    if not isinstance(data, dict) or data.get('format') not in FORMATS: return None, ['This is not a hub export file.']
     v = data.get('version')
     if not isinstance(v, int) or v < 1: return None, ['The export file has no valid version.']
     if v > VERSION: return None, [f'This file is version {v}; this hub only understands up to version {VERSION}. Update the hub first.']
@@ -230,6 +237,6 @@ async def import_(req: Request, x_hub_pin: str = Header('')):
 @router.get('/snapshots')
 def snapshots():
     out = []
-    for p in sorted(glob.glob(os.path.join(BACKUP_DIR, 'hub-*.db')), reverse=True)[:10]:
+    for p in _snaps()[::-1][:10]:
         out.append({'name': os.path.basename(p), 'bytes': os.path.getsize(p)})
     return {'dir': BACKUP_DIR, 'snapshots': out}

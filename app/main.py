@@ -169,7 +169,8 @@ _wx = {}
 @app.get('/api/weather')
 def weather():
     w = db.get_setting('weather')
-    if w.get('lat') is None or w.get('lon') is None: raise HTTPException(404, 'Weather location is not set (Settings > Weather).')
+    if w.get('lat') is None or w.get('lon') is None:  # location step skipped: a clean empty state, not an error
+        return {'configured': False, 'message': 'Set your location in Settings → Weather.'}
     key = (w['lat'], w['lon'], w.get('units'))
     if _wx.get('key') == key and time.time() - _wx.get('t', 0) < 900:
         return _wx['data']

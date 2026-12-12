@@ -396,7 +396,9 @@ const WX = { 0: ['☀️', 'Clear'], 1: ['🌤️', 'Mostly clear'], 2: ['⛅', 
 const wxi = (c, day = 1) => { const w = WX[c] || ['🌡️', '']; return (!day && c <= 2) ? ['🌙', w[1]] : w; };
 async function loadWeather() {
   try {
-    const w = await GET('/api/weather'); S.weather = w; const c = w.current, dl = w.daily;
+    const w = await GET('/api/weather');
+    if (w.configured === false) { S.weather = null; $('#wx').innerHTML = '<div class="meta">Set your location in<br>Settings → Weather</div>'; return; }  // v=68: no location yet
+    S.weather = w; const c = w.current, dl = w.daily;
     Theme.weather(w); Precip.weather(w);
     const [ico, txt] = wxi(c.weather_code, c.is_day);
     const days = [1, 2, 3].map(i => `<div class="d"><b>${DOW[parseYmd(dl.time[i]).getDay()]}</b><span class="ico">${wxi(dl.weather_code[i])[0]}</span>${Math.round(dl.temperature_2m_max[i])}° / ${Math.round(dl.temperature_2m_min[i])}°</div>`).join('');
@@ -404,7 +406,7 @@ async function loadWeather() {
   } catch (e) { $('#wx').innerHTML = '<div class="meta">Weather unavailable</div>'; }
 }
 function weatherDetail() {
-  const w = S.weather; if (!w) return; const d = w.daily;
+  const w = S.weather; if (!w) { Settings.cat = 'weather'; return go('settings'); } const d = w.daily;
   modal(`<h2>${esc(w.name)} — 7 days</h2><div class="mbody"><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:.625rem">${d.time.map((t, i) => `<div class="card" style="text-align:center;padding:.875rem .375rem">
     <b>${DOW[parseYmd(t).getDay()]}</b><div style="font-size:2.75rem;margin:.5rem 0">${wxi(d.weather_code[i])[0]}</div><div style="font-size:1.375rem">${Math.round(d.temperature_2m_max[i])}°</div><div class="muted">${Math.round(d.temperature_2m_min[i])}°</div>
     <div class="muted" style="margin-top:.375rem">💧 ${d.precipitation_probability_max[i] ?? 0}%</div></div>`).join('')}</div>

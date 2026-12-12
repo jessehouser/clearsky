@@ -21,12 +21,13 @@ const RADAR_STOPS = [['#04e9e7', 5], ['#019ff4', 10], ['#0300f4', 15], ['#02fd02
 const Wx = {
   map: null, radar: null, alerts: null, frames: [], loop: { on: false, i: 0, t: null }, timers: [], legendOpen: null,
   radarAt: 0, alertAt: 0, data: null, showWarn: true, err: '', rd: null, radarTs: 0, rdAt: 0,
-  home() { const w = (S.settings && S.settings.weather) || {}; return (w.lat != null && w.lon != null) ? [w.lat, w.lon] : [39.5, -98.35]; },  // no location set: centre of the USA
+  located() { const w = (S.settings && S.settings.weather) || {}; return w.lat != null && w.lon != null; },
+  home() { const w = (S.settings && S.settings.weather) || {}; return this.located() ? [w.lat, w.lon] : [39.5, -98.35]; },  // no location set: centre of the USA
   render() {
     $('#main').innerHTML = `<section class="view wxview"><div class="wxwrap glass"><div id="wxmap"></div>
       <div class="wxbtns"><button class="wxb" data-wxm="home">${WI.usa}<span>USA</span></button><button class="wxb" data-wxm="local">${WI.pin}<span>Local</span></button><button class="wxb" data-wxm="play">${WI.play}<span>Loop</span></button><button class="wxb on" data-wxm="warn">${WI.warn}<span>Warnings</span></button></div>
       <div class="wxstat" id="wxStat">Loading…</div><div class="wxloop hidden" id="wxLoopT"></div>
-      <div class="wxleg" id="wxLeg"></div></div></section>`;
+      <div class="wxleg" id="wxLeg"></div>${this.located() ? '' : '<button class="wxstat wxnote" id="wxNote">Set your location in Settings → Weather</button>'}</div></section>`;
     S.cleanup = () => Wx.destroy();
     if (typeof L === 'undefined') { $('#wxStat').textContent = 'Map library failed to load'; return; }
     const m = this.map = L.map('wxmap', { zoomControl: true, preferCanvas: true, minZoom: 3, maxZoom: 10, zoomSnap: 0.25, zoomDelta: 1, worldCopyJump: false, attributionControl: true, tap: true, inertia: true });
@@ -41,6 +42,7 @@ const Wx = {
     this.timers.push(setInterval(() => this.tick(), 20000));
     this._vis = () => { if (!document.hidden) this.tick(true); }; document.addEventListener('visibilitychange', this._vis);
     $$('[data-wxm]').forEach(b => b.onclick = () => this.act(b.dataset.wxm, b));
+    const wn = $('#wxNote'); if (wn) wn.onclick = () => { Settings.cat = 'weather'; go('settings'); };  // v=68: no location yet
     this.legend();
     setTimeout(() => m.invalidateSize(), 80);
   },
