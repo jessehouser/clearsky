@@ -2,7 +2,8 @@
 # Clearsky installer for Debian/Ubuntu (VM, LXC or bare metal).
 #   curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash
 #   sudo bash install.sh              from a checkout: fresh install (or repair: safe to run again)
-#   sudo bash install.sh --upgrade    snapshot the database, update the app and dependencies, restart
+#   sudo bash install.sh --upgrade    snapshot the database, update the app and dependencies, restart (settings and data are kept; --update does the same)
+#   curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade    the same, piped
 # Options: --port N (default 8000)  --with-nginx (optional reverse proxy on :80)  --no-start (don't touch systemd; for images/containers)
 #          --ref REF (branch/tag/commit to fetch when not run from a checkout, default main; or CLEARSKY_REF)
 #          --repo URL (or CLEARSKY_REPO)  --yes (never prompt)   Piped with options: ... | sudo bash -s -- --upgrade
@@ -14,16 +15,17 @@ umask 022   # a restrictive root umask must not make the app or venv unreadable 
 APP=/opt/clearsky; ETC=/etc/clearsky; DATA=/var/lib/clearsky; USR=clearsky; SVC=clearsky; PORT=8000
 UPGRADE=0; NGINX=0; START=1; ASSUME_YES=0; PORT_SET=0; NGINX_SET=0
 REPO="${CLEARSKY_REPO:-https://github.com/jessehouser/clearsky}"; REF="${CLEARSKY_REF:-main}"; SRC="${CLEARSKY_SRC:-}"
-usage(){ sed -n '2,9p' <<'U'
+usage(){ sed -n '2,10p' <<'U'
 #   curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash
 #   sudo bash install.sh              from a checkout: fresh install (or repair: safe to run again)
-#   sudo bash install.sh --upgrade    snapshot the database, update the app and dependencies, restart
+#   sudo bash install.sh --upgrade    snapshot the database, update the app and dependencies, restart (settings and data are kept; --update does the same)
+#   curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade    the same, piped
 # Options: --port N (default 8000)  --with-nginx (optional reverse proxy on :80)  --no-start (containers without systemd)
 #          --ref REF (branch/tag/commit to fetch when not run from a checkout, default main)  --repo URL  --yes (never prompt)
 U
 }
 while [ $# -gt 0 ]; do case "$1" in
-  --upgrade) UPGRADE=1;; --with-nginx) NGINX=1; NGINX_SET=1;; --no-start) START=0;; -y|--yes) ASSUME_YES=1;;
+  --upgrade|--update) UPGRADE=1;; --with-nginx) NGINX=1; NGINX_SET=1;; --no-start) START=0;; -y|--yes) ASSUME_YES=1;;
   --port) PORT="${2:?--port needs a number}"; PORT_SET=1; shift;;
   --ref) REF="${2:?--ref needs a branch, tag or commit}"; shift;;
   --repo) REPO="${2:?--repo needs a URL}"; shift;;
@@ -35,7 +37,7 @@ trap 'echo "install.sh stopped at line $LINENO. A \"Permission denied\" / \"os e
 
 # --- environment checks (before anything is changed) ---
 case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) die "This installer is for Linux, not Windows. On Windows use Docker Desktop (WSL 2 backend): docker compose up -d. Or open an Ubuntu (WSL) terminal and run it from the Linux filesystem (cd ~), not /mnt/c.";; esac
-[ "$(id -u)" = 0 ] || die "Run with sudo: sudo bash install.sh   (or: curl -fsSL <url> | sudo bash)"
+[ "$(id -u)" = 0 ] || die "Run with sudo: sudo bash install.sh   (or: curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash)"
 command -v apt-get >/dev/null 2>&1 || die "This installer needs Debian or Ubuntu (apt). On other systems use Docker: docker compose up -d"
 IS_WSL=0; if [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/version 2>/dev/null; then IS_WSL=1
   echo "WSL detected. Docker Desktop (docker compose up -d) is the simplest way on Windows. Installing here also works from the Linux filesystem; keep the checkout under ~ rather than /mnt/c, and enable systemd (/etc/wsl.conf: [boot] systemd=true, then 'wsl --shutdown') to run it as a service." >&2; fi
@@ -95,6 +97,11 @@ case "$SRC" in /mnt/[a-z]|/mnt/[a-z]/*) echo "Note: $SRC is on a Windows drive; 
 tr -d '\r' < "$SRC/deploy/requirements.txt" > "$WORK/requirements.txt"
 tr -d '\r' < "$SRC/deploy/nginx-clearsky.conf" > "$WORK/nginx-clearsky.conf"
 
+if [ "$UPGRADE" = 1 ]; then  # upgrade: needs an existing install; never asks anything; keeps the port from the config file
+  [ -d "$APP/app" ] && [ -f "$ETC/clearsky.env" ] || die "Nothing to upgrade: no Clearsky install found ($APP and $ETC/clearsky.env). For a first install, run without --upgrade/--update: curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash"
+  if [ "$PORT_SET" = 0 ]; then P=$(sed -n 's/^HUB_PORT=\([0-9][0-9]*\).*/\1/p' "$ETC/clearsky.env" | tail -n 1); [ -z "$P" ] || PORT=$P; fi
+fi
+
 if [ "$UPGRADE" = 0 ] && [ ! -f "$ETC/clearsky.env" ]; then  # first install: offer the two real choices (skipped with --yes, --port and --with-nginx)
   [ -n "$TTY_FD" ] || [ "$ASSUME_YES" = 1 ] || { [ "$PORT_SET" = 1 ] && [ "$NGINX_SET" = 1 ]; } || echo "    No terminal for questions: using the defaults (port $PORT, no nginx). Use --port N and --with-nginx to choose." >&2
   if [ "$PORT_SET" = 0 ]; then ask ANS "Port to listen on" "$PORT"; PORT="$ANS"; [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "Bad port: $PORT"; fi
@@ -115,7 +122,6 @@ install -d -m 755 "$APP"; install -d -m 750 -o root -g "$USR" "$ETC"; install -d
 chmod -R o-rwx "$DATA"
 
 if [ "$UPGRADE" = 1 ]; then
-  [ -d "$APP/app" ] || die "Nothing to upgrade at $APP (run without --upgrade first)"
   have_systemd && systemctl stop "$SVC" </dev/null || true
   if [ -f "$DATA/clearsky.db" ]; then
     say "Snapshot before upgrade"
@@ -235,8 +241,9 @@ fi
 if [ -f "$DATA/setup-token" ]; then
   echo "    First-run setup: open http://$IP:$URLPORT/setup  and enter setup token: $(cat "$DATA/setup-token")"
 fi
-echo "    Back up $DATA and $ETC/secret.key. Upgrade later with: sudo bash install.sh --upgrade  (from a checkout) or: curl -fsSL <url> | sudo bash -s -- --upgrade"
+echo "    Back up $DATA and $ETC/secret.key. Upgrade later with: sudo bash install.sh --upgrade  (from a checkout) or: curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade"
 FINISHED=1
-say "Clearsky installed successfully. Install log: $LOG"
+if [ "$UPGRADE" = 1 ]; then say "Clearsky upgraded successfully (settings and data kept). Install log: $LOG"
+else say "Clearsky installed successfully. Install log: $LOG"; fi
 }
 main "$@"

@@ -83,6 +83,24 @@ CLEARSKY_IMAGE=ghcr.io/jessehouser/clearsky:main docker compose pull
 CLEARSKY_IMAGE=ghcr.io/jessehouser/clearsky:main docker compose up -d --no-build
 ```
 
+## Updating
+
+**Script installs:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade
+```
+
+The database is snapshotted to `/var/lib/clearsky/backups` first, and your settings and data are kept.
+
+**Docker** (run from the compose folder):
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+Your settings and data stay in the `clearsky-data` volume; if the new version changes the database schema, it snapshots the database to `/data/backups` before migrating.
+
 ## Install details
 
 **Docker**
