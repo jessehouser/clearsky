@@ -19,7 +19,7 @@ const RADAR_TILE = '/api/weather/radar/tile/'; // v=43: radar tiles come from th
 const RADAR_STOPS = [['#04e9e7', 5], ['#019ff4', 10], ['#0300f4', 15], ['#02fd02', 20], ['#01c501', 25], ['#008e00', 30], ['#fdf802', 35], ['#e5bc00', 40], ['#fd9500', 45], ['#fd0000', 50], ['#d40000', 55], ['#bc0000', 60], ['#f800fd', 65], ['#9854c6', 70]];
 
 const Wx = {
-  map: null, radar: null, alerts: null, frames: [], loop: { on: false, i: 0, t: null }, timers: [], legendOpen: null,
+  map: null, radar: null, alerts: null, frames: [], loop: { on: false, i: 0, t: null }, timers: [], legendOpen: false,
   radarAt: 0, alertAt: 0, data: null, showWarn: true, err: '', rd: null, radarTs: 0, rdAt: 0,
   located() { const w = (S.settings && S.settings.weather) || {}; return w.lat != null && w.lon != null; },
   home() { const w = (S.settings && S.settings.weather) || {}; return this.located() ? [w.lat, w.lon] : [39.5, -98.35]; },  // no location set: centre of the USA
@@ -103,7 +103,7 @@ const Wx = {
   },
   legend() {
     const el = $('#wxLeg'); if (!el) return;
-    if (this.legendOpen == null) this.legendOpen = window.innerHeight >= 700;
+    if (this.legendOpen == null) this.legendOpen = false;
     const grad = 'linear-gradient(90deg,' + RADAR_STOPS.map(([c], i) => `${c} ${Math.round(i / (RADAR_STOPS.length - 1) * 100)}%`).join(',') + ')';
     const cnt = {}; ((this.data && this.data.features) || []).forEach(f => { const e = f.properties.event || 'Alert'; cnt[e] = (cnt[e] || 0) + 1; });
     const rows = Object.entries(cnt).sort((a, b) => wxRank(b[0]) - wxRank(a[0]) || b[1] - a[1]);

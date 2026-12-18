@@ -190,7 +190,10 @@ textarea.notes{width:100%;min-height:10rem;border-radius:1rem;background:rgba(va
 textarea.inp{padding:.875rem 1.125rem;min-height:7.5rem;resize:none}
 select.inp{appearance:none}
 select.inp option{background:#1c2150}
-.row{display:flex;gap:.75rem}.row>*{flex:1}
+.row{display:flex;gap:.75rem}.row>*{flex:1;min-width:0}
+.night-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr));gap:.75rem;margin-bottom:.875rem}
+.night-times .field{margin-bottom:0;min-width:0}
+.night-times .inp{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:0 .875rem}
 .pick{display:flex;flex-wrap:wrap;gap:.5rem}
 .list-edit .li{display:flex;gap:.5rem;margin-bottom:.5rem;align-items:center}
 .list-edit .li .inp{min-height:3.125rem;font-size:1.125rem}
@@ -198,7 +201,7 @@ select.inp option{background:#1c2150}
 .sw{width:3.125rem;height:3.125rem;border-radius:50%;border:3px solid transparent;cursor:pointer}
 .sw.on{border-color:var(--hi);box-shadow:0 0 0 3px rgba(var(--ink),.3)}
 .stack{display:flex;flex-direction:column;gap:.875rem}
-.card{padding:1.125rem 1.25rem;border-radius:1.375rem;background:rgba(var(--ink),.07);border:1px solid var(--stroke2)}
+.card{min-width:0;padding:1.125rem 1.25rem;border-radius:1.375rem;background:rgba(var(--ink),.07);border:1px solid var(--stroke2)}
 .card h3{margin:0 0 .625rem;font-size:1.3125rem}
 .settings{display:grid;grid-template-columns:1fr 1fr;gap:.875rem}
 code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9375rem;background:rgba(0,0,0,.25);padding:2px .375rem;border-radius:.375rem;user-select:text}

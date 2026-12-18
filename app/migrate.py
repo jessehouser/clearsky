@@ -39,7 +39,13 @@ def _hash_pin(c, existing):
     if v and not str(v).startswith('scrypt$'):
         c.execute("UPDATE settings SET value=? WHERE key='pin'", (json.dumps(pin.hash_pin(str(v))),))
 
-MIGRATIONS = [(1, 'baseline', _baseline), (2, 'setup flag', _setup_flag), (3, 'hash pin', _hash_pin)]
+def _local_event_color(c, existing):
+    """4: optional per-event color on local SQLite calendar events."""
+    cols = [r['name'] for r in c.execute('PRAGMA table_info(events)').fetchall()]
+    if 'color' not in cols:
+        c.execute("ALTER TABLE events ADD COLUMN color TEXT DEFAULT ''")
+
+MIGRATIONS = [(1, 'baseline', _baseline), (2, 'setup flag', _setup_flag), (3, 'hash pin', _hash_pin), (4, 'local event color', _local_event_color)]
 LATEST = MIGRATIONS[-1][0]
 
 class TooNew(RuntimeError): pass

@@ -227,6 +227,48 @@ def _chore_events(start, end):
                     'choreId': c['id']})
     return out
 
+_LOCAL_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{3,8}$')
+
+def _local_event(r, mem=None, default_color=None):
+    if mem is None: mem = {m['id']: m for m in members()}
+    if default_color is None: default_color = db.get_setting('local_calendar_color') or '#7c9cff'
+    m = mem.get(r['member_id'])
+    custom = (r.get('color') or '').strip()
+    col = custom or (m['color'] if m else default_color)
+    return {'id': str(r['id']), 'source': 'local', 'calendar': 'local', 'calendarName': 'Local',
+            'title': r['title'], 'start': r['start'], 'end': r['end'] or r['start'], 'allDay': bool(r['all_day']),
+            'location': r.get('location') or '', 'notes': r.get('notes') or '', 'color': col,
+            'customColor': custom, 'memberId': r['member_id'], 'editable': True}
+
+def _local_events(start, end):
+    s_day, e_day = start[:10], end[:10]
+    mem = {m['id']: m for m in members()}
+    default_color = db.get_setting('local_calendar_color') or '#7c9cff'
+    rows = db.q(
+        "SELECT * FROM events WHERE substr(start, 1, 10) < ? AND substr(COALESCE(NULLIF(end, ''), start), 1, 10) >= ? ORDER BY start, id",
+        (e_day, s_day),
+    )
+    return [_local_event(r, mem, default_color) for r in rows]
+
+def _norm_local_event(b):
+    title = str(b.get('title') or '').strip()[:200]
+    start = str(b.get('start') or '').strip()[:40]
+    if not title or not start:
+        raise HTTPException(400, 'Title and start are required')
+    all_day = 1 if b.get('allDay') else 0
+    end = str(b.get('end') or '').strip()[:40] or start
+    if all_day:
+        start = start[:10]
+        end = max(end[:10], start)
+    location = str(b.get('location') or '').strip()[:300]
+    notes = str(b.get('notes') or '')[:4000]
+    mid = b.get('memberId')
+    try: member_id = int(mid) if mid not in (None, '') else None
+    except (TypeError, ValueError): raise HTTPException(400, 'Invalid memberId')
+    raw_col = str(b.get('color') or '').strip()[:32]
+    color = raw_col if _LOCAL_COLOR_RE.match(raw_col) else ''
+    return (title, start, end, all_day, location, notes, member_id, color)
+
 @app.get('/api/events')
 def events(start: str, end: str, chores: int = 0):
     """start/end: ISO dates or datetimes (local)."""
@@ -237,6 +279,7 @@ def events(start: str, end: str, chores: int = 0):
     s, e = norm(start), norm(end)
     out, errors = [], []
     if chores: out += _chore_events(s, e)
+    out += _local_events(s, e)
     try: out += calsrc.google_events(s, e)
     except Exception as ex: errors.append(str(ex))
     more, errs = calconn.events(s, e)
@@ -288,17 +331,38 @@ def _need_google():
 
 @app.post('/api/events')
 async def create_event(req: Request):
-    b = await req.json(); _need_google()
-    if not b.get('title') or not b.get('start'): raise HTTPException(400, 'Title and start are required')
-    return calsrc.google_create(b)
+    b = await req.json()
+    src = str(b.get('source') or ('google' if calsrc.connected() else 'local')).strip().lower()
+    if src == 'local':
+        vals = _norm_local_event(b)
+        eid = db.x('INSERT INTO events(title,start,end,all_day,location,notes,member_id,color) VALUES(?,?,?,?,?,?,?,?)', vals)
+        return _local_event(db.q1('SELECT * FROM events WHERE id=?', (eid,)))
+    if src == 'google':
+        _need_google()
+        if not b.get('title') or not b.get('start'): raise HTTPException(400, 'Title and start are required')
+        return calsrc.google_create(b)
+    raise HTTPException(400, 'Unsupported calendar source')
 
 @app.put('/api/events/{source}/{eid:path}')
 async def update_event(source: str, eid: str, req: Request):
+    if source == 'local':
+        try: lid = int(eid)
+        except ValueError: raise HTTPException(400, 'Invalid local event id')
+        if not db.q1('SELECT id FROM events WHERE id=?', (lid,)): raise HTTPException(404, 'Event not found')
+        vals = _norm_local_event(await req.json())
+        db.x('UPDATE events SET title=?,start=?,end=?,all_day=?,location=?,notes=?,member_id=?,color=? WHERE id=?', vals + (lid,))
+        return _local_event(db.q1('SELECT * FROM events WHERE id=?', (lid,)))
     if source != 'google': raise HTTPException(400, 'Read-only calendar')
     _need_google(); return calsrc.google_update(eid, await req.json())
 
 @app.delete('/api/events/{source}/{eid:path}')
 def delete_event(source: str, eid: str):
+    if source == 'local':
+        try: lid = int(eid)
+        except ValueError: raise HTTPException(400, 'Invalid local event id')
+        if not db.q1('SELECT id FROM events WHERE id=?', (lid,)): raise HTTPException(404, 'Event not found')
+        db.x('DELETE FROM events WHERE id=?', (lid,))
+        return {'ok': True}
     if source != 'google': raise HTTPException(400, 'Read-only calendar')
     _need_google(); calsrc.google_delete(eid); return {'ok': True}
 

@@ -323,10 +323,11 @@ const Nav = {
   draw() {
     const vis = Tabs.visible(), n = Math.min(Nav.over, Math.max(0, vis.length - 1)), shown = vis.slice(0, vis.length - n), more = vis.slice(vis.length - n), cur = Nav.cur();
     $('#rail').innerHTML =
+      (window.Brand ? Brand.rail() : '') +
       shown.map(k => { const l = Tabs.label(k); return `<button class="tab ${cur === k ? 'active' : ''}" data-tab="${k}" aria-label="${l}" title="${l}">${k === 'chores' ? Ring.html() : ico(k)}<span>${l}</span></button>`; }).join('') +
       (more.length ? `<button class="tab tabmore ${more.includes(cur) ? 'active' : ''}" data-action="tabmore" aria-label="More tabs" title="More: ${esc(more.map(Tabs.label).join(', '))}">${ico('more')}<span>More</span></button>` : '') +
     `<div class="spacer"></div><button class="tab" data-action="dimnow">${ico('dim', 'moon')}<span>Dim</span></button>` +
-    `<button class="tab ${S.tab === 'settings' ? 'active' : ''}" data-tab="settings" aria-label="Settings" title="Settings">${ico('settings')}<span>Settings</span></button>` + (window.Brand ? Brand.rail() : '');
+    `<button class="tab ${S.tab === 'settings' ? 'active' : ''}" data-tab="settings" aria-label="Settings" title="Settings">${ico('settings')}<span>Settings</span></button>`;
     Nav.more = more;
   },
   tight() {  // true if the nav can't show its buttons at a usable touch size
@@ -457,7 +458,7 @@ const Cal = {
   },
   async load() {
     const [s, e] = Cal.range();
-    try { const r = await GET(`/api/events?start=${ymd(s)}&end=${ymd(e)}`); Cal.events = r.events.filter(ev => ev.source !== 'chore').map(ev => { const m = ev.memberId && memberById(ev.memberId); return m ? { ...ev, color: m.color } : ev; }); Cal.errors = r.errors; } catch (x) { Cal.events = []; Cal.errors = [x.message]; }
+    try { const r = await GET(`/api/events?start=${ymd(s)}&end=${ymd(e)}`); Cal.events = r.events.filter(ev => ev.source !== 'chore').map(ev => { const m = ev.memberId && memberById(ev.memberId); return (m && !ev.customColor) ? { ...ev, color: m.color } : ev; }); Cal.errors = r.errors; } catch (x) { Cal.events = []; Cal.errors = [x.message]; }
     if (S.tab !== 'calendar') return;
     Cal.draw();
     if (Cal.errors.length) toast('Calendar: ' + Cal.errors[0]);
@@ -534,26 +535,35 @@ const Cal = {
     Cal.edit(e);
   },
   async edit(e, preset = {}) {
-    if (!S.settings.google?.connected) return toast('Connect Google Calendar in Settings first');
-    const isNew = !e; const d = preset.date || ymd(Cal.cursor);
-    e = e || { title: '', allDay: !!preset.allDay, start: preset.start || `${d}T${pad(Math.min(new Date().getHours() + 1, 22))}:00`, end: '', location: '', notes: '', source: 'google' };
+    const isNew = !e, hasGoogle = !!S.settings.google?.connected;
+    const d = preset.date || ymd(Cal.cursor);
+    e = e || { title: '', allDay: !!preset.allDay, start: preset.start || `${d}T${pad(Math.min(new Date().getHours() + 1, 22))}:00`, end: '', location: '', notes: '', source: hasGoogle ? 'google' : 'local', customColor: '' };
+    let src = e.source || (hasGoogle ? 'google' : 'local'), customCol = e.customColor || '';
     const st = evStart(e), en = e.end ? evEnd(e) : new Date(st.getTime() + 3.6e6);
     const m = modal(`<h2>${isNew ? 'New event' : 'Edit event'}</h2><div class="mbody">
       <div class="field"><label>Title</label><input class="inp" id="evTitle" value="${esc(e.title)}" placeholder="What's happening?"></div>
+      ${isNew && hasGoogle ? `<div class="field"><label>Calendar</label><div class="seg" id="evSrc"><button data-src="google" class="${src === 'google' ? 'on' : ''}">Google</button><button data-src="local" class="${src === 'local' ? 'on' : ''}">Local</button></div></div>` : ''}
       <div class="field"><div class="seg"><button data-ad="0" class="${e.allDay ? '' : 'on'}">Timed</button><button data-ad="1" class="${e.allDay ? 'on' : ''}">All day</button></div></div>
       <div class="row"><div class="field"><label>Date</label><input class="inp" type="date" id="evDate" value="${ymd(st)}"></div>
         <div class="field tonly"><label>Start</label><input class="inp" type="time" id="evStart" value="${pad(st.getHours())}:${pad(st.getMinutes())}"></div>
         <div class="field tonly"><label>End</label><input class="inp" type="time" id="evEnd" value="${pad(en.getHours())}:${pad(en.getMinutes())}"></div>
         <div class="field donly"><label>Last day</label><input class="inp" type="date" id="evEndDate" value="${ymd(en)}"></div></div>
       <div class="field" id="evWhoF"><label>Who</label><div class="pick" id="evWho"><button class="fchip ${!e.memberId ? 'on' : ''}" data-m="">Everyone</button>${S.members.map(mm => `<button class="fchip ${e.memberId === mm.id ? 'on' : ''}" data-m="${mm.id}"><span class="dot" style="background:${esc(mm.color)}"></span>${esc(mm.name)}</button>`).join('')}</div></div>
+      <div class="field" id="evColF"><label>Color</label><div class="swatches" id="evCol"><button type="button" class="fchip ${!customCol ? 'on' : ''}" data-c="">Auto</button>${COLORS.map(c => `<span class="sw ${c === customCol ? 'on' : ''}" data-c="${c}" style="background:${c}"></span>`).join('')}</div></div>
       <div class="field"><label>Location</label><input class="inp" id="evLoc" value="${esc(e.location || '')}"></div>
       <div class="field"><label>Notes</label><textarea class="inp" id="evNotes">${esc(e.notes || '')}</textarea></div></div>
       <div class="mfoot">${isNew ? '' : '<button class="btn danger" id="evDel">Delete</button>'}<div class="grow"></div><button class="btn" data-close>Cancel</button><button class="btn primary" id="evSave">Save</button></div>`);
     let allDay = !!e.allDay;
-    const sync = () => { $$('.tonly', m).forEach(x => x.classList.toggle('hidden', allDay)); $$('.donly', m).forEach(x => x.classList.toggle('hidden', !allDay)); };
+    const sync = () => {
+      $$('.tonly', m).forEach(x => x.classList.toggle('hidden', allDay));
+      $$('.donly', m).forEach(x => x.classList.toggle('hidden', !allDay));
+      const cf = $('#evColF', m); if (cf) cf.classList.toggle('hidden', src !== 'local');
+    };
     sync();
     $$('[data-ad]', m).forEach(b => b.onclick = () => { allDay = b.dataset.ad === '1'; $$('[data-ad]', m).forEach(x => x.classList.toggle('on', x === b)); sync(); });
+    $$('#evSrc [data-src]', m).forEach(b => b.onclick = () => { src = b.dataset.src; $$('#evSrc [data-src]', m).forEach(x => x.classList.toggle('on', x === b)); sync(); });
     $$('#evWho .fchip', m).forEach(b => b.onclick = () => { $$('.fchip', b.parentNode).forEach(x => x.classList.toggle('on', x === b)); sync(); });
+    $$('#evCol [data-c]', m).forEach(b => b.onclick = () => { customCol = b.dataset.c; $$('#evCol [data-c]', m).forEach(x => x.classList.toggle('on', x === b)); });
     if (isNew) setTimeout(() => $('#evTitle', m).focus(), 150);
     $('#evSave', m).onclick = async () => {
       const date = $('#evDate', m).value;
@@ -562,6 +572,8 @@ const Cal = {
       if (allDay) { body.start = date; body.end = $('#evEndDate', m).value < date ? date : $('#evEndDate', m).value; }
       else { body.start = `${date}T${$('#evStart', m).value}:00`; let endT = $('#evEnd', m).value; if (endT <= $('#evStart', m).value) endT = $('#evStart', m).value; body.end = `${date}T${endT}:00`; }
       const mw = $('#evWho .on', m)?.dataset.m; body.memberId = mw ? Number(mw) : null;
+      if (src === 'local') body.color = customCol;
+      if (isNew) body.source = src;
       try {
         if (isNew) await POST('/api/events', body); else await PUT(`/api/events/${e.source}/${encodeURIComponent(e.id)}`, body);
         m.close(); toast('Saved'); Cal.load();
@@ -755,15 +767,16 @@ const Meals = {
   sub: 'plan', week: null, recipes: [], q: '', tag: '', rows: [],
   render() {
     Meals.week = Meals.week || startOfWeek(new Date());
+    if (Meals.sub === 'prep') Meals.sub = 'plan';
     const ws = Meals.week, we = addDays(ws, 6);
     $('#main').innerHTML = `<section class="view"><div class="toolbar"><h1>Meals</h1>
-      <div class="seg">${[['plan', 'Meal plan'], ['recipes', 'Recipes'], ['prep', 'Meal prep'], ['grocery', 'Groceries'], ['timers', 'Timers']].map(([k, l]) => `<button class="${Meals.sub === k ? 'on' : ''}" data-msub="${k}">${l}</button>`).join('')}</div>
+      <div class="seg">${[['plan', 'Meal plan'], ['recipes', 'Recipes'], ['grocery', 'Groceries'], ['timers', 'Timers']].map(([k, l]) => `<button class="${Meals.sub === k ? 'on' : ''}" data-msub="${k}">${l}</button>`).join('')}</div>
       <div class="grow"></div>
-      ${['plan', 'prep'].includes(Meals.sub) ? `<button class="btn icon" data-action="mprev">${I.left}</button><div class="chip" style="font-size:1.0625rem;padding:.625rem 1rem">${MON[ws.getMonth()].slice(0, 3)} ${ws.getDate()} – ${MON[we.getMonth()].slice(0, 3)} ${we.getDate()}</div><button class="btn icon" data-action="mnext">${I.right}</button>` : ''}
+      ${Meals.sub === 'plan' ? `<button class="btn icon" data-action="mprev">${I.left}</button><div class="chip" style="font-size:1.0625rem;padding:.625rem 1rem">${MON[ws.getMonth()].slice(0, 3)} ${ws.getDate()} – ${MON[we.getMonth()].slice(0, 3)} ${we.getDate()}</div><button class="btn icon" data-action="mnext">${I.right}</button>` : ''}
       ${Meals.sub === 'recipes' ? `<button class="btn" data-action="importrecipe">Import from link</button><button class="btn primary" data-action="newrecipe">${I.plus} Recipe</button>` : ''}
       ${Meals.sub === 'plan' ? `<button class="btn" data-action="plangrocery">🛒 Week to groceries</button>` : ''}
       </div><div class="panel glass" id="mealBody"><div class="empty">Loading…</div></div></section>`;
-    ({ plan: Meals.plan, recipes: Meals.recipeList, prep: Meals.prep, grocery: Meals.grocery, timers: () => { Timers.panel(); return Promise.resolve(); } })[Meals.sub]().catch(fail);
+    ({ plan: Meals.plan, recipes: Meals.recipeList, grocery: Meals.grocery, timers: () => { Timers.panel(); return Promise.resolve(); } })[Meals.sub]().catch(fail);
   },
   async loadRecipes() { Meals.recipes = await GET('/api/recipes'); return Meals.recipes; },
   async plan() {
@@ -856,17 +869,6 @@ const Meals = {
       $('#iMsg', m).innerHTML = '<p class="muted">Fetching…</p>';
       try { const r = await POST('/api/recipes/import', { url: $('#iU', m).value }); m.close(); Meals.editRecipe(r); } catch (x) { $('#iMsg', m).innerHTML = `<p class="err">${esc(x.message)}</p>`; }
     };
-  },
-  async prep() {
-    const wk = ymd(Meals.week); const p = await GET('/api/prep?week=' + wk);
-    $('#mealBody').innerHTML = `<div class="two"><div class="stack scroll"><h3 style="margin:0">Prep checklist</h3>
-      <div class="row"><input class="inp" id="pNew" placeholder="Add a prep task (e.g. chop veggies for Tue/Wed)"><button class="btn primary" style="flex:none" id="pAdd">${I.plus}</button></div>
-      <div class="glist">${p.tasks.map(t => `<div class="gi ${t.done ? 'done' : ''}" data-prep="${t.id}" data-pdone="${t.done}"><span class="box ${t.done ? 'on' : ''}">${t.done ? I.check : ''}</span><span style="flex:1">${esc(t.text)}</span>${t.member_id ? avatar(memberById(t.member_id), 34) : ''}<button class="btn sm" data-prepwho="${t.id}">Who</button><button class="btn sm icon" data-prepdel="${t.id}">${I.close}</button></div>`).join('') || '<div class="empty">Nothing to prep yet.</div>'}</div></div>
-      <div class="stack"><h3 style="margin:0">Prep notes for the week</h3><textarea class="notes inp" id="pNotes" style="flex:1" placeholder="Batch cook rice Sunday, marinate chicken Monday night…">${esc(p.notes)}</textarea><div class="muted" style="font-size:.875rem">Saved automatically.</div></div></div>`;
-    Meals.prepData = p;
-    const add = async () => { const t = $('#pNew').value.trim(); if (!t) return; await POST('/api/prep', { week: wk, text: t }); await Meals.prep(); $('#pNew').focus(); };
-    $('#pAdd').onclick = add; $('#pNew').addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
-    let tm; $('#pNotes').oninput = e => { clearTimeout(tm); tm = setTimeout(() => PUT('/api/prep-notes', { week: wk, text: e.target.value }), 600); };
   },
   async grocery() {
     const items = await GET('/api/grocery');
@@ -1347,7 +1349,7 @@ const Settings = {
       <div class="card" id="tabsCard"></div>
       <div class="card" id="nightCard"><h3>Night mode</h3>
         <div class="field"><div class="seg" id="nEn"><button data-v="1" class="${s.night.enabled ? 'on' : ''}">Auto-dim on</button><button data-v="0" class="${!s.night.enabled ? 'on' : ''}">Off</button></div></div>
-        <div class="row"><div class="field"><label>Dim from</label><input class="inp" type="time" id="nS" value="${esc(s.night.start)}"></div><div class="field"><label>Until</label><input class="inp" type="time" id="nE" value="${esc(s.night.end)}"></div></div>
+        <div class="night-times"><div class="field"><label>Dim from</label><input class="inp" type="time" id="nS" value="${esc(s.night.start)}"></div><div class="field"><label>Until</label><input class="inp" type="time" id="nE" value="${esc(s.night.end)}"></div></div>
         <div class="field"><label>Darkness</label><div class="seg" id="nL">${[.5, .65, .75, .85, .95].map(l => `<button data-v="${l}" class="${s.night.level === l ? 'on' : ''}">${Math.round(l * 100)}%</button>`).join('')}</div></div>
         <button class="btn primary" id="nSave">Save display &amp; night settings</button></div>
       <div class="card" id="camCard"><h3>Cameras</h3><p class="muted" style="margin-top:0">${s.frigate ? 'Streaming from Frigate through this hub (read-only viewer account).' : 'Frigate isn’t connected. Connect it below, or add cameras by URL.'}</p>
@@ -1419,7 +1421,7 @@ const Settings = {
 /* ---------- global taps ---------- */
 document.addEventListener('click', async e => {
   if (e.target.closest('#modalRoot') && !e.target.closest('[data-ev],[data-recipe]')) return;
-  const t = e.target.closest('[data-tab],[data-action],[data-calview],[data-ev],[data-day],[data-slot],[data-done],[data-assign],[data-missed],[data-unmiss],[data-editchore],[data-undo],[data-chf],[data-msub],[data-meal],[data-recipe],[data-prepdel],[data-prepwho],[data-prep],[data-grodel],[data-gro],[data-cam]');
+  const t = e.target.closest('[data-tab],[data-action],[data-calview],[data-ev],[data-day],[data-slot],[data-done],[data-assign],[data-missed],[data-unmiss],[data-editchore],[data-undo],[data-chf],[data-msub],[data-meal],[data-recipe],[data-grodel],[data-gro],[data-cam]');
   if (!t) return; const d = t.dataset;
   try {
     if (d.tab) { if (d.tab === 'settings' && d.scat) Settings.cat = Settings.resolve(d.scat); return go(d.tab); }
@@ -1437,9 +1439,6 @@ document.addEventListener('click', async e => {
     if (d.msub) { Meals.sub = d.msub; return Meals.render(); }
     if (d.meal) { const [dd, s] = d.meal.split('|'); return Meals.pickMeal(dd, s); }
     if (d.recipe) { if (t.closest('#mList')) return; return Meals.showRecipe(+d.recipe); }
-    if (d.prepdel) { await DEL('/api/prep/' + d.prepdel); return Meals.prep(); }
-    if (d.prepwho) { const w = await pickMember('Who is prepping?'); if (w === undefined) return; const tk = Meals.prepData.tasks.find(x => x.id === +d.prepwho); await PUT('/api/prep/' + d.prepwho, { member_id: w, done: tk ? tk.done : 0 }); return Meals.prep(); }
-    if (d.prep) { const tk = Meals.prepData.tasks.find(x => x.id === +d.prep); await PUT('/api/prep/' + d.prep, { done: d.pdone === '1' ? 0 : 1, member_id: tk ? tk.member_id : null }); return Meals.prep(); }
     if (d.grodel) { await DEL('/api/grocery/' + d.grodel); return Meals.grocery(); }
     if (d.gro) { await PUT('/api/grocery/' + d.gro, { done: d.gdone !== '1' }); return Meals.grocery(); }
     if (d.cam !== undefined && !t.closest('.camfull')) return Cams.full(+d.cam);

@@ -385,7 +385,7 @@
 :root[data-theme=paper]{--bm-sun:#d98a1f}
 :root:is([data-theme=terminal],[data-theme=pipboy],[data-theme=contrast]){--bm-sun:var(--accent)}
 .bmk .bm-sun{fill:var(--bm-sun)}.bmk .bm-sunst{stroke:var(--bm-sun)}.bmk .bm-ink{fill:var(--bm-ink)}
-.brandmark{flex:none;width:1.375rem;height:1.375rem;margin-top:.375rem;opacity:.38;pointer-events:none}
+.brandmark{flex:none;width:1.375rem;height:1.375rem;margin-bottom:.25rem;opacity:.38;pointer-events:none}
 .brandmark .bmk{width:100%;height:100%;display:block;--bm-ink:var(--muted)}
 .abrow{display:flex;align-items:center;gap:1rem;margin:.25rem 0 .5rem}
 .abmark{flex:none;width:3.5rem;height:3.5rem;display:block}.abmark .bmk{width:100%;height:100%;display:block}
