@@ -151,11 +151,12 @@ main{position:fixed;left:calc(var(--rail) + 2.25rem);right:1.25rem;top:6.875rem;
 .meal span{position:relative}
 .meal .add{opacity:.35;font-size:1.875rem;text-align:center;margin:auto}
 .meal.multi{justify-content:flex-start;padding:.375rem .5rem}
-.meal-items{display:flex;flex-direction:column;gap:.25rem;width:100%;min-width:0}
-.meal-item{display:flex;align-items:center;gap:.3125rem;min-width:0;font-size:.8125rem;line-height:1.25}
-.meal-item .dot{width:.5rem;height:.5rem;flex:none}
-.meal-who{flex:none;color:var(--muted);font-weight:600;max-width:4.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.meal-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meal-items{display:flex;flex-direction:column;gap:.375rem;width:100%;min-width:0}
+.meal-item{display:flex;flex-direction:column;gap:.0625rem;min-width:0;font-size:.8125rem;line-height:1.25}
+.meal-head{display:flex;align-items:center;gap:.3125rem;min-width:0}
+.meal-head .dot{width:.5rem;height:.5rem;flex:none}
+.meal-who{color:var(--muted);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meal-lbl{padding-left:.875rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mWho .fchip.hasmeal::after{content:"·";margin-left:.25rem;color:var(--accent);font-weight:900}
 .recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(15.625rem,1fr));gap:.875rem}
 .rcard{border-radius:1.375rem;overflow:hidden;background:rgba(var(--ink),.07);border:1px solid var(--stroke2);cursor:pointer;display:flex;flex-direction:column}
@@ -1297,6 +1298,13 @@ body.setupmode.osk-open .setup{align-items:flex-start;padding-bottom:20rem}
 .stab{display:flex;flex-direction:column;align-items:flex-start;gap:.125rem;min-height:4rem;padding:.75rem 1rem;border-radius:1rem;border:2px solid var(--stroke2);background:transparent;cursor:pointer;opacity:.6}
 .stab i{font-style:normal;font-size:.85rem;color:var(--muted)}.stab.on{opacity:1;border-color:var(--accent);background:rgba(var(--ink),.12)}
 .smembers{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.75rem}.smem{display:flex;align-items:center;gap:.75rem}.smem b{flex:1}
+.semowrap{position:relative}.semobtn{min-height:3rem;gap:.625rem}.semoprev{font-size:1.375rem;line-height:1}
+.emotray{position:relative;margin-top:.5rem;padding:.625rem;border-radius:1rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.3125rem;max-height:14rem;overflow-y:auto}
+.emotray.hidden{display:none}
+.emoopt{min-height:2.75rem;border-radius:.75rem;border:1px solid transparent;background:rgba(var(--ink),.06);font-size:1.35rem;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text)}
+.emoopt[data-emo=""]{font-size:.8125rem;font-weight:600;grid-column:span 2}
+.emoopt.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.saddrow{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-top:.25rem}
 .sav{width:2.75rem;height:2.75rem;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;color:#111}
 .setupcard details{margin:.25rem 0 .5rem}.setupcard summary{cursor:pointer;min-height:2.5rem;display:flex;align-items:center}
 .setupcard code{font-size:.85em;padding:.05rem .3rem;border-radius:.3rem;background:rgba(var(--ink),.1)}

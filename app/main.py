@@ -1,7 +1,7 @@
 import json, os, re, time, uuid, datetime as dt, calendar as pycal
 import httpx
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, WebSocket, Header
-from fastapi.responses import Response, FileResponse, HTMLResponse
+from fastapi.responses import Response, FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from zoneinfo import ZoneInfo
 from . import pin as pinmod, setup
@@ -1162,6 +1162,7 @@ app.mount('/photos', StaticFiles(directory=PHOTOS), name='photos')
 
 @app.get('/setup')
 def setup_page():
+    if not setup.needed(): return RedirectResponse('/', status_code=302)
     return FileResponse(os.path.join(STATIC, 'index.html'), headers={'Cache-Control': 'no-cache'})
 
 @app.get('/')

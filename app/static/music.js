@@ -1253,7 +1253,7 @@ const SpotifyLink = {
       $('#spAdd').onclick = async () => { try { const r = await GET('/api/spotify/auth-url?add=true'); if (r.auto) { location.href = r.url; return; } $('#spStep2').classList.remove('hidden'); $('#spLink').href = r.url; window.open(r.url, '_blank', 'noopener'); } catch (x) { fail(x); } };
       $('#spEx').onclick = async () => { try { const r = await POST('/api/spotify/exchange', { code: $('#spCode').value }); toast('Added ' + (r.account || '')); SpotifyLink.card(); } catch (x) { fail(x); } };
       el.querySelectorAll('[data-spsw]').forEach(b => b.onclick = async () => { await Sp.switchAccount(b.dataset.spsw); SpotifyLink.card(); });
-      el.querySelectorAll('[data-spdel]').forEach(b => b.onclick = async () => { if (!confirm('Remove this Spotify account from the hub?')) return; try { await api('DELETE', '/api/spotify/accounts/' + encodeURIComponent(b.dataset.spdel)); SpotifyLink.card(); if (Sp.status) { await Sp.loadStatus(); } } catch (x) { fail(x); } });
+      el.querySelectorAll('[data-spdel]').forEach(b => b.onclick = async () => { if (!(await uiConfirm('Remove this Spotify account from the hub?', { title: 'Remove Spotify account', okLabel: 'Remove', danger: true }))) return; try { await api('DELETE', '/api/spotify/accounts/' + encodeURIComponent(b.dataset.spdel)); SpotifyLink.card(); if (Sp.status) { await Sp.loadStatus(); } } catch (x) { fail(x); } });
       $('#spDevSave').onclick = async () => { try { await POST('/api/spotify/config', { preferred_device: $('#spDevName').value.trim() }); toast('Saved'); } catch (x) { fail(x); } };
       return;
     }
@@ -1368,7 +1368,7 @@ const JellyfinLink = {
       el.innerHTML = `<h3>Music (Jellyfin)</h3><p>✅ Connected${st.account ? ' as <b>' + esc(st.account) + '</b>' : ''}${st.server ? ' · server <b>' + esc(st.server) + '</b>' : ''}</p>
         <div class="plsrv"><span class="muted">Server address: <code>${esc(st.url)}</code></span></div>
         <p class="muted" style="margin-top:0">Music streams through this hub; the Jellyfin sign-in never reaches the browser. Disconnecting also signs the hub out on the server.</p><button class="btn danger" id="jfOff">Disconnect Jellyfin</button>`;
-      $('#jfOff').onclick = async () => { if (!confirm('Disconnect Jellyfin?')) return; try { await POST('/api/jellyfin/unlink'); if (P.cur?.src === 'jellyfin') P.stop(); JellyfinLink.card(); } catch (e) { fail(e); } };
+      $('#jfOff').onclick = async () => { if (!(await uiConfirm('Disconnect Jellyfin?', { title: 'Disconnect Jellyfin', okLabel: 'Disconnect', danger: true }))) return; try { await POST('/api/jellyfin/unlink'); if (P.cur?.src === 'jellyfin') P.stop(); JellyfinLink.card(); } catch (e) { fail(e); } };
       return;
     }
     el.innerHTML = `<h3>Music (Jellyfin)</h3><p class="muted" style="margin-top:0">Use your own Jellyfin server (10.9 or newer). Quick Connect needs no password here: approve a code in any signed-in Jellyfin app.</p>
@@ -1396,7 +1396,7 @@ const HaLink = {
         <p class="muted" style="margin-top:0">Plays on speakers Home Assistant knows (Sonos, Cast, AirPlay, Music Assistant…); pick and browse them on the Music screen under Speakers. The access token stays on the hub.</p>
         <button class="btn danger" id="haOff">Disconnect Home Assistant</button>`;
       $('#haEnt').onchange = async e => { if (!e.target.value) return; try { await PUT('/api/ha/player', { entity: e.target.value }); Ha.status.entity = e.target.value; toast('Saved'); } catch (x) { fail(x); } };
-      $('#haOff').onclick = async () => { if (!confirm('Disconnect Home Assistant?')) return; try { await DEL('/api/ha/config'); if (Now.src === 'ha') { Ha.cur = null; Ha.halt(); Now.set('plex'); MiniBar.render(); } HaLink.card(); } catch (x) { fail(x); } };
+      $('#haOff').onclick = async () => { if (!(await uiConfirm('Disconnect Home Assistant?', { title: 'Disconnect Home Assistant', okLabel: 'Disconnect', danger: true }))) return; try { await DEL('/api/ha/config'); if (Now.src === 'ha') { Ha.cur = null; Ha.halt(); Now.set('plex'); MiniBar.render(); } HaLink.card(); } catch (x) { fail(x); } };
       return;
     }
     el.innerHTML = `<h3>Speakers (Home Assistant)</h3><p class="muted" style="margin-top:0">Control the speakers Home Assistant knows from the Music screen and the media bar. In Home Assistant open your profile → Security → Long-lived access tokens → Create token, then paste it here.</p>
@@ -1466,7 +1466,7 @@ document.addEventListener('click', async e => {
     switch (d.mm) {
       case 'link': return PlexLink.start();
       case 'plexsrv': return PlexLink.servers();
-      case 'unlink': if (!confirm('Unlink Plex? Music will stop working until it is linked again.')) return; await POST('/api/plex/unlink'); P.a.pause(); P.q = []; P.pos = -1; MiniBar.render(); return PlexLink.card();
+      case 'unlink': if (!(await uiConfirm('Unlink Plex? Music will stop working until it is linked again.', { title: 'Unlink Plex', okLabel: 'Unlink', danger: true }))) return; await POST('/api/plex/unlink'); P.a.pause(); P.q = []; P.pos = -1; MiniBar.render(); return PlexLink.card();
       case 'back': Music.stack.pop(); if (Music.source === 'spotify') return Music.stack.length ? Music.spDetail(Music.stack[Music.stack.length - 1], true) : Music.spBrowse(); return Music.stack.length ? Music.showDetail(Music.stack[Music.stack.length - 1]) : Music.browse();
       case 'more': return Music.browse(true);
       case 'search': return Music.search();

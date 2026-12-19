@@ -238,8 +238,8 @@ else
   say "Installed (the service was not started: systemd isn't running here). Start it with:"
   echo "    sudo -u $USR sh -c 'set -a; . $ETC/clearsky.env; cd $APP && exec venv/bin/uvicorn app.main:app --host \$HUB_BIND --port \$HUB_PORT'"
 fi
-if [ -f "$DATA/setup-token" ]; then
-  echo "    First-run setup: open http://$IP:$URLPORT/setup  and enter setup token: $(cat "$DATA/setup-token")"
+if [ "$UPGRADE" != 1 ]; then
+  echo "    First-run setup: open http://$IP:$URLPORT/setup"
 fi
 echo "    Back up $DATA and $ETC/secret.key. Upgrade later with: sudo bash install.sh --upgrade  (from a checkout) or: curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade"
 FINISHED=1

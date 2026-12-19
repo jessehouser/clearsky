@@ -51,7 +51,7 @@ const Rewards = {
   },
   syncBtn() { const h = $('#rwBtnHost'); if (h) h.innerHTML = Rewards.btnHtml(); },
   watch() { const tick = async () => { if (window.Tabs && !Tabs.on('chores')) return; await Rewards.loadState(); Rewards.syncBtn(); Rewards.announce(); }; tick(); Rewards.poll = setInterval(tick, 30000); },
-  fanfare() { try { Fanfare.burst(true, null); Fanfare.chime(true); FX.run({ tier: 'all', el: null, pts: 0, mem: null }); } catch (e) {} },
+  fanfare() { const mode = (S.settings && S.settings.chore_celebration) || 'subtle'; if (mode !== 'full') return; try { Fanfare.burst(true, null); Fanfare.chime(true); FX.run({ tier: 'all', el: null, pts: 0, mem: null }); } catch (e) {} },
   announce() {
     if (!Rewards.ready || !Rewards.enabled || !Rewards.st || $('#modalRoot').children.length) return;
     const seen = Rewards.seen(), fresh = (Rewards.st.pending || []).filter(p => !seen.has(p.id)); if (!fresh.length) return;
@@ -190,7 +190,7 @@ const Rewards = {
       } catch (e) { return fail(e); }
       m.close(); Rewards.paint();
     };
-    if (!isNew) $('#rwDel', m).onclick = async () => { if (!confirm('Delete this reward? Past picks keep their name in History.')) return; try { await DEL('/api/rewards/items/' + r.id); } catch (e) { return fail(e); } m.close(); Rewards.paint(); };
+    if (!isNew) $('#rwDel', m).onclick = async () => { if (!(await uiConfirm('Delete this reward? Past picks keep their name in History.', { title: 'Delete reward', okLabel: 'Delete', danger: true }))) return; try { await DEL('/api/rewards/items/' + r.id); } catch (e) { return fail(e); } m.close(); Rewards.paint(); };
     if (isNew) setTimeout(() => $('#rwT', m).focus(), 150);
   },
   /* ---------- history ---------- */
@@ -243,14 +243,14 @@ const Rewards = {
   injectSettings() {
     const host = $('.settings'); if (!host || $('#rwCard')) return;
     const first = host.querySelector('.card'), mk = html => { const d = document.createElement('div'); d.className = 'card'; d.innerHTML = html; return d; };
-    const cel = (S.settings && S.settings.chore_celebration) || 'full';
-    const c1 = mk(`<h3>Chore completion celebration</h3><p class="muted" style="margin-top:0">What happens when a chore is checked off. The “done” message always shows.</p>
+    const cel = (S.settings && S.settings.chore_celebration) || 'subtle';
+    const c1 = mk(`<h3>Celebrations</h3><p class="muted" style="margin-top:0">Controls animations for chore completions and weekly winner fanfare. The “done” message and winner card always show.</p>
       <div class="seg" id="celSeg">${[['full', 'Full'], ['subtle', 'Subtle'], ['off', 'Off']].map(([v, l]) => `<button data-v="${v}" class="${cel === v ? 'on' : ''}">${l}</button>`).join('')}</div>
       <p class="muted" id="celHint" style="margin-bottom:0"></p>`);
     c1.id = 'celCard';
     const c2 = mk(`<h3>${rwIc('trophy', null, 24)} Rewards</h3><div id="rwSetHost"></div>`); c2.id = 'rwCard';
     first ? (first.after(c2), c2.after(c1)) : (host.prepend(c2), host.prepend(c1));
-    const hint = v => ({ full: 'Big celebration: creatures, rainbow trails, confetti and a chime.', subtle: 'A quick check-mark pop with a small confetti burst. No sound.', off: 'No animation or sound.' }[v]);
+    const hint = v => ({ full: 'Big celebration: creatures, rainbow trails, confetti and a chime for chores and weekly winners.', subtle: 'A quick check-mark pop with a small confetti burst on chores; clean understated weekly winner card. No sound.', off: 'No animation or sound for chores or weekly winners.' }[v]);
     $('#celHint', c1).textContent = hint(cel);
     $$('#celSeg button', c1).forEach(b => b.onclick = async () => { const v = b.dataset.v; try { await PUT('/api/settings', { chore_celebration: v }); } catch (e) { return fail(e); } S.settings.chore_celebration = v; $$('#celSeg button', c1).forEach(x => x.classList.toggle('on', x === b)); $('#celHint', c1).textContent = hint(v); toast('Saved'); });
     Rewards.mountSettings($('#rwSetHost', c2));

@@ -63,16 +63,14 @@ It scales down to a phone too:
 curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash
 ```
 
-It installs Python 3.11+ and ffmpeg, creates a `clearsky` service user and a hardened `clearsky.service`, and prints the address and a
-one-time setup token. Open the address and the setup wizard walks you through household, members, location, an optional PIN,
-integrations and which screens to show.
+It installs Python 3.11+ and ffmpeg, creates a `clearsky` service user and a hardened `clearsky.service`, and prints the address.
+Open the address and the setup wizard walks you through household, members, location, an optional PIN, screens and theme.
 
 **Docker Compose** builds the image from this folder:
 
 ```sh
 git clone https://github.com/jessehouser/clearsky.git && cd clearsky
 docker compose up -d --build        # open http://<this-host>:8000
-docker compose logs clearsky        # the first-run setup token is printed here
 ```
 
 A prebuilt multi-architecture image (amd64 and arm64, so Raspberry Pi works too) is published to GitHub Container Registry and can be pulled

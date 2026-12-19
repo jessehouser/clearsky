@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL DEF
 DEFAULT_SETTINGS = {
     'members_seeded': False,
     'weather': config.weather_default(),  # no location until set (or HUB_WEATHER_* in the env file)
-    'chore_celebration': 'full',  # full | subtle | off
+    'chore_celebration': 'subtle',  # full | subtle | off
     'clock24': False,
     'week_start': 0,  # 0 = Sunday
     'day_start_hour': 6, 'day_end_hour': 23,

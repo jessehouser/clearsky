@@ -71,7 +71,7 @@ const Fanfare = {
     d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.8l4.4 4.4L18.5 7.6"/></svg>';
     document.body.appendChild(d); setTimeout(() => d.remove(), 950); this.burst(false, el, true);
   },
-  celebrate(tier, el, pts, mem) { const mode = (S.settings && S.settings.chore_celebration) || 'full'; if (mode === 'off') return; if (mode === 'subtle') return this.subtle(el); const big = tier !== 'single'; this.burst(big, big ? null : el); this.chime(big); try { FX.run({ tier, el, pts, mem }); } catch (e) {} },
+  celebrate(tier, el, pts, mem) { const mode = (S.settings && S.settings.chore_celebration) || 'subtle'; if (mode === 'off') return; if (mode === 'subtle') return this.subtle(el); const big = tier !== 'single'; this.burst(big, big ? null : el); this.chime(big); try { FX.run({ tier, el, pts, mem }); } catch (e) {} },
 };
 
 /* ---------- icons ---------- */
@@ -125,6 +125,51 @@ function modal(html, { wide = false, onClose } = {}) {
   bg.close = close; return bg;
 }
 const closeAllModals = () => $$('#modalRoot .modal-bg').forEach(m => m.close());
+
+/* Shared in-app dialog helpers (v=73) — replace all native confirm/alert/prompt across Clearsky. */
+function uiConfirm(message, { title = 'Confirm', okLabel = 'Confirm', cancelLabel = 'Cancel', danger = false } = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = val => { if (done) return; done = true; document.removeEventListener('keydown', onKey, true); resolve(val); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(); } };
+    const m = modal(`<div role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2><div class="mbody"><p>${esc(message)}</p></div>
+      <div class="mfoot"><div class="grow"></div><button type="button" class="btn" data-close>${esc(cancelLabel)}</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" id="uiDlgOk">${esc(okLabel)}</button></div></div>`,
+      { onClose: () => finish(false) });
+    document.addEventListener('keydown', onKey, true);
+    $('#uiDlgOk', m).onclick = () => { finish(true); m.close(); };
+    setTimeout(() => ($('#uiDlgOk', m) || m).focus?.(), 0);
+  });
+}
+function uiAlert(message, { title = 'Notice', okLabel = 'OK' } = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; document.removeEventListener('keydown', onKey, true); resolve(); };
+    const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); m.close(); } };
+    const m = modal(`<div role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2><div class="mbody"><p>${esc(message)}</p></div>
+      <div class="mfoot"><div class="grow"></div><button type="button" class="btn primary" id="uiDlgOk">${esc(okLabel)}</button></div></div>`,
+      { onClose: finish });
+    document.addEventListener('keydown', onKey, true);
+    $('#uiDlgOk', m).onclick = () => m.close();
+    setTimeout(() => ($('#uiDlgOk', m) || m).focus?.(), 0);
+  });
+}
+function uiPrompt(message, { title = 'Enter value', value = '', placeholder = '', okLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = val => { if (done) return; done = true; document.removeEventListener('keydown', onKey, true); resolve(val); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(); } };
+    const m = modal(`<div role="dialog" aria-modal="true"><h2>${esc(title)}</h2><div class="mbody"><p>${esc(message)}</p><div class="field"><input id="uiDlgIn" class="inp" value="${esc(value)}" placeholder="${esc(placeholder)}"></div></div>
+      <div class="mfoot"><div class="grow"></div><button type="button" class="btn" data-close>${esc(cancelLabel)}</button><button type="button" class="btn primary" id="uiDlgOk">${esc(okLabel)}</button></div></div>`,
+      { onClose: () => finish(null) });
+    document.addEventListener('keydown', onKey, true);
+    const inp = $('#uiDlgIn', m);
+    const submit = () => { finish(inp.value); m.close(); };
+    $('#uiDlgOk', m).onclick = submit;
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
+    setTimeout(() => inp.focus?.(), 0);
+  });
+}
+window.uiConfirm = uiConfirm; window.uiAlert = uiAlert; window.uiPrompt = uiPrompt;
 
 /* ---------- on-screen keyboard ---------- */
 /* Keys act on pointerdown (preventDefault, so the input never loses focus). Layer changes re-render the keys,
@@ -580,7 +625,7 @@ const Cal = {
       } catch (x) { fail(x); }
     };
     if (!isNew) $('#evDel', m).onclick = async () => {
-      if (!confirm('Delete this event?')) return;
+      if (!(await uiConfirm('Delete this event?', { title: 'Delete event', okLabel: 'Delete', danger: true }))) return;
       try { await DEL(`/api/events/${e.source}/${encodeURIComponent(e.id)}`); m.close(); toast('Deleted'); Cal.load(); } catch (x) { fail(x); }
     };
   },
@@ -743,7 +788,7 @@ const Chores = {
       if (!b.title) return toast('Name the chore');
       try { if (isNew) await POST('/api/chores', b); else await PUT('/api/chores/' + c.id, b); m.close(); Chores.load(); } catch (x) { fail(x); }
     };
-    if (!isNew) $('#chDel', m).onclick = async () => { if (!confirm('Delete this chore and its history?')) return; await DEL('/api/chores/' + c.id); m.close(); Chores.load(); };
+    if (!isNew) $('#chDel', m).onclick = async () => { if (!(await uiConfirm('Delete this chore and its history?', { title: 'Delete chore', okLabel: 'Delete', danger: true }))) return; await DEL('/api/chores/' + c.id); m.close(); Chores.load(); };
   },
 };
 function pickMember(title) {
@@ -811,7 +856,7 @@ const Meals = {
           const r = list[0], label = r.recipe_title || r.text;
           html += `<div class="meal filled ${r.recipe_photo ? 'photo' : ''}" data-meal="${d}|${s}" ${r.recipe_photo ? `style="background-image:url('${esc(r.recipe_photo)}')"` : ''}><span>${r.recipe_id ? '📖 ' : ''}${esc(label)}</span></div>`;
         } else {
-          const items = list.map(r => { const mm = r.member_id ? memberById(r.member_id) : null; const lbl = r.recipe_title || r.text; const tag = mm ? `<span class="dot" style="background:${esc(mm.color)}" title="${esc(mm.name)}"></span><b class="meal-who">${esc(mm.name)}</b>` : `<span class="dot" style="background:var(--accent)" title="Everyone"></span><b class="meal-who">All</b>`; return `<div class="meal-item">${tag}<span class="meal-lbl">${r.recipe_id ? '📖 ' : ''}${esc(lbl)}</span></div>`; }).join('');
+          const items = list.map(r => { const mm = r.member_id ? memberById(r.member_id) : null; const lbl = r.recipe_title || r.text; const tag = mm ? `<span class="dot" style="background:${esc(mm.color)}" title="${esc(mm.name)}"></span><b class="meal-who">${esc(mm.name)}</b>` : `<span class="dot" style="background:var(--accent)" title="Everyone"></span><b class="meal-who">Everyone</b>`; return `<div class="meal-item"><div class="meal-head">${tag}</div><div class="meal-lbl">${r.recipe_id ? '📖 ' : ''}${esc(lbl)}</div></div>`; }).join('');
           html += `<div class="meal filled multi" data-meal="${d}|${s}"><div class="meal-items">${items}</div></div>`;
         }
       }
@@ -868,7 +913,7 @@ const Meals = {
       <div class="mfoot"><button class="btn danger" id="rDel">Delete</button><button class="btn" id="rFav">${r.favorite ? 'Unfavorite' : '⭐ Favorite'}</button><div class="grow"></div><button class="btn" id="rGro">🛒 To groceries</button><button class="btn" id="rPlan">📅 Add to plan</button><button class="btn" id="rEdit">Edit</button><button class="btn primary" data-close>Close</button></div>`, { wide: true });
     $('#rEdit', m).onclick = () => { m.close(); Meals.editRecipe(r); };
     $('#rFav', m).onclick = async () => { await PUT('/api/recipes/' + r.id, { ...r, favorite: !r.favorite }); m.close(); Meals.showRecipe(r.id); if (S.tab === 'meals' && Meals.sub === 'recipes') Meals.recipeList(); };
-    $('#rDel', m).onclick = async () => { if (!confirm('Delete this recipe?')) return; await DEL('/api/recipes/' + r.id); m.close(); Meals.render(); };
+    $('#rDel', m).onclick = async () => { if (!(await uiConfirm('Delete this recipe?', { title: 'Delete recipe', okLabel: 'Delete', danger: true }))) return; await DEL('/api/recipes/' + r.id); m.close(); Meals.render(); };
     $('#rGro', m).onclick = async () => { for (const i of r.ingredients) await POST('/api/grocery', { text: i, source: 'recipe', recipe: r.title }); toast(`Added ${r.ingredients.length} items to groceries`); };
     $('#rPlan', m).onclick = () => {
       const p = modal(`<h2>Add “${esc(r.title)}” to…</h2><div class="field"><label>Day</label><div class="pick" id="pD">${Array.from({ length: 14 }, (_, i) => addDays(new Date(), i)).map((d, i) => `<button class="fchip ${i === 0 ? 'on' : ''}" data-d="${ymd(d)}">${i === 0 ? 'Today' : DOW[d.getDay()] + ' ' + d.getDate()}</button>`).join('')}</div></div>
@@ -1439,9 +1484,9 @@ const Settings = {
     if (g.connected) {
       const chk = async () => { const el = $('#gCheck'); if (!el) return; el.className = 'muted'; el.textContent = 'Checking access…'; try { const r = await GET('/api/google/check'); el.className = r.ok ? '' : 'err'; el.innerHTML = r.ok ? `✅ Read ${r.write === false ? '' : '& write '}OK${r.calendar ? ' — ' + esc(r.calendar) : ''}` : '⚠️ ' + esc(r.error || 'Calendar check failed'); } catch (x) { el.className = 'err'; el.textContent = '⚠️ ' + x.message; } };
       chk(); $('#gRecheck').onclick = chk;
-      if ($('#gDisc')) $('#gDisc').onclick = async () => { if (!confirm('Disconnect Google Calendar?')) return; try { await POST('/api/google/disconnect'); Settings.render(); } catch (x) { fail(x); } };
+      if ($('#gDisc')) $('#gDisc').onclick = async () => { if (!(await uiConfirm('Disconnect Google Calendar?', { title: 'Disconnect Google Calendar', okLabel: 'Disconnect', danger: true }))) return; try { await POST('/api/google/disconnect'); Settings.render(); } catch (x) { fail(x); } };
       if (!g.home) GET('/api/google/home').then(h => { $('#gHome').innerHTML = `📅 Calendar: <b>${esc(h.name)}</b>`; }).catch(x => { $('#gHome').innerHTML = `<span class="err">${esc(x.message)}</span> <button class="btn sm" id="gPick">Choose calendar</button>`; $('#gPick').onclick = () => GSetup.pick(); });
-      if ($('#gKeyDel')) $('#gKeyDel').onclick = async () => { if (!confirm('Remove the saved service-account key? Google Calendar will disconnect.')) return; try { await DEL('/api/google/sa-key'); Settings.render(); } catch (x) { fail(x); } };
+      if ($('#gKeyDel')) $('#gKeyDel').onclick = async () => { if (!(await uiConfirm('Remove the saved service-account key? Google Calendar will disconnect.', { title: 'Remove key', okLabel: 'Remove', danger: true }))) return; try { await DEL('/api/google/sa-key'); Settings.render(); } catch (x) { fail(x); } };
     } else GSetup.mount($('#gSetup'), g);
   },
   editMember(mm) {
@@ -1454,7 +1499,7 @@ const Settings = {
     $$('.sw', m).forEach(x => x.onclick = () => { col = x.dataset.c; $$('.sw', m).forEach(y => y.classList.toggle('on', y === x)); });
     $$('[data-e]', m).forEach(x => x.onclick = () => { emo = x.dataset.e; $$('[data-e]', m).forEach(y => y.classList.toggle('on', y === x)); });
     $('#mOk', m).onclick = async () => { const b = { name: $('#mN', m).value.trim() || 'Someone', color: col, emoji: emo, sort: mm.sort }; try { if (isNew) await POST('/api/members', b); else await PUT('/api/members/' + mm.id, b); m.close(); Settings.render(); } catch (x) { fail(x); } };
-    if (!isNew) $('#mDel', m).onclick = async () => { if (!confirm(`Remove ${mm.name}?`)) return; await DEL('/api/members/' + mm.id); m.close(); Settings.render(); };
+    if (!isNew) $('#mDel', m).onclick = async () => { if (!(await uiConfirm(`Remove ${mm.name}?`, { title: 'Remove person', okLabel: 'Remove', danger: true }))) return; await DEL('/api/members/' + mm.id); m.close(); Settings.render(); };
   },
 };
 

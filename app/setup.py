@@ -1,48 +1,40 @@
-"""First-run setup wizard API (v=63). Only a database that has never been set up runs it: migration 2 marks every existing
-install complete, and every write here refuses once 'setup_complete' is true. Until a PIN exists, writes need the one-time
-setup token printed in the server log (and kept in <data dir>/setup-token, 0600); after the wizard sets a PIN, the PIN works too.
+"""First-run setup wizard API (v=73). Only a database that has never been set up runs it: migration 2 marks every existing
+install complete, and every write here refuses once 'setup_complete' is true. No setup token is required on first run;
+once the wizard sets a PIN, subsequent wizard writes require that PIN.
 Progress is saved per step in 'setup_progress' so a reload resumes where it stopped."""
-import hmac, logging, os, re, secrets
+import logging, os, re
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Header
 from . import config, db, tabs, pin
 
 log = logging.getLogger('hub.setup')
 router = APIRouter(prefix='/api/setup')
-TOKEN_FILE = os.path.join(os.path.dirname(config.DB_FILE) or '.', 'setup-token')
-_token = ''
-STEPS = ['welcome', 'household', 'time', 'weather', 'members', 'pin', 'network', 'screens', 'integrations', 'finish']
+LEGACY_TOKEN_FILE = os.path.join(os.path.dirname(config.DB_FILE) or '.', 'setup-token')
+STEPS = ['welcome', 'household', 'time', 'weather', 'members', 'pin', 'network', 'screens', 'theme', 'finish']
+UI_THEMES = ('glass', 'flat', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
 COLOR_RE = re.compile(r'#[0-9a-fA-F]{6}')
 
 def needed():
     return not db.get_setting('setup_complete')
 
 def start():
-    """Called at startup: make a fresh token only while setup is still needed."""
-    global _token
-    if not needed():
-        try: os.remove(TOKEN_FILE)
-        except OSError: pass
-        return
-    _token = secrets.token_urlsafe(9)
-    try:
-        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w') as f: f.write(_token + '\n')
+    """Called at startup: remove any leftover legacy setup-token file and log the setup URL if needed."""
+    try: os.remove(LEGACY_TOKEN_FILE)
     except OSError: pass
-    msg = f'{config.APP_NAME} first-run setup: open http://<this-host>:<port>/setup and enter setup token {_token}'
-    print(msg, flush=True)
+    if not needed():
+        return
+    print(f'{config.APP_NAME} first-run setup: open http://<this-host>:<port>/setup', flush=True)
 
-def _auth(token, p):
-    if not needed(): raise HTTPException(409, 'Setup is already complete')
-    if _token and token and hmac.compare_digest(token.strip(), _token): return
-    if pin.is_set() and p and pin.verify(p): return
-    raise HTTPException(403, 'Setup token required (see the server log or the setup-token file)')
+def _auth(p=''):
+    if not needed(): raise HTTPException(403, 'Setup is already complete')
+    if pin.is_set() and not (p and pin.verify(p)):
+        raise HTTPException(403, 'Settings PIN required')
 
 def _progress():
     v = db.get_setting('setup_progress'); return v if isinstance(v, dict) else {}
 
 def _save_step(step):
-    pr = _progress(); done = set(pr.get('done') or []); done.add(step)
+    pr = _progress(); done = {x for x in (pr.get('done') or []) if x in STEPS}; done.add(step)
     db.set_setting('setup_progress', {'step': step, 'done': sorted(done, key=STEPS.index)})
 
 @router.get('/status')
@@ -53,17 +45,12 @@ def status(req: Request):
                        'clock24': bool(db.get_setting('clock24')), 'week_start': db.get_setting('week_start') or 0,
                        'weather': {'name': w.get('name', ''), 'lat': w.get('lat'), 'lon': w.get('lon'), 'units': w.get('units', 'fahrenheit')},
                        'netguard': config.NETGUARD, 'netguard_locked': config._SRC.get('netguard') == 'env', 'client_ip': pin.CLIENT.get(),
-                       'tabs': tabs.state(db), 'presets': tabs.PRESETS, 'registry': tabs.REGISTRY}}
-
-@router.post('/token')
-async def check_token(req: Request):
-    b = await req.json()
-    if not needed(): return {'ok': False, 'complete': True}
-    t = str(b.get('token') or '')
-    return {'ok': bool(_token and t and hmac.compare_digest(t.strip(), _token))}
+                       'tabs': tabs.state(db), 'presets': tabs.PRESETS, 'registry': tabs.REGISTRY,
+                       'ui_theme': db.get_setting('ui_theme') or 'glass'}}
 
 @router.get('/geocode')
 async def geocode(q: str = ''):
+    if not needed(): raise HTTPException(403, 'Setup is already complete')
     q = q.strip()[:80]
     if len(q) < 2: return {'results': []}
     try:
@@ -78,8 +65,8 @@ async def geocode(q: str = ''):
         raise HTTPException(502, 'Location search is unavailable right now. Enter latitude and longitude instead.')
 
 @router.put('/step/{step}')
-async def save_step(step: str, req: Request, x_setup_token: str = Header(''), x_hub_pin: str = Header('')):
-    _auth(x_setup_token, x_hub_pin)
+async def save_step(step: str, req: Request, x_hub_pin: str = Header('')):
+    _auth(x_hub_pin)
     if step not in STEPS: raise HTTPException(404, 'Unknown step')
     b = await req.json() if (await req.body()) else {}
     if step == 'household':
@@ -117,17 +104,19 @@ async def save_step(step: str, req: Request, x_setup_token: str = Header(''), x_
         try: t = tabs.clean(b.get('tabs'), strict=True)
         except ValueError as e: raise HTTPException(400, str(e))
         db.set_setting('tabs', t)
+    elif step == 'theme':
+        t = str(b.get('ui_theme') or 'glass').strip()
+        if t not in UI_THEMES: raise HTTPException(400, 'Unknown theme')
+        db.set_setting('ui_theme', t)
     elif step == 'finish':
         db.set_setting('setup_complete', True); db.set_setting('setup_progress', {'step': 'finish', 'done': STEPS})
-        try: os.remove(TOKEN_FILE)
-        except OSError: pass
         return {'ok': True, 'complete': True}
     _save_step(step)
     return {'ok': True}
 
 @router.post('/members')
-async def add_member(req: Request, x_setup_token: str = Header(''), x_hub_pin: str = Header('')):
-    _auth(x_setup_token, x_hub_pin); b = await req.json()
+async def add_member(req: Request, x_hub_pin: str = Header('')):
+    _auth(x_hub_pin); b = await req.json()
     name = str(b.get('name') or '').strip()[:40]
     if not name: raise HTTPException(400, 'Enter a name')
     color = b.get('color') if COLOR_RE.fullmatch(str(b.get('color') or '')) else '#9aa4ff'
@@ -137,6 +126,6 @@ async def add_member(req: Request, x_setup_token: str = Header(''), x_hub_pin: s
     return db.q1('SELECT * FROM members WHERE id=?', (i,))
 
 @router.delete('/members/{mid}')
-def del_member(mid: int, x_setup_token: str = Header(''), x_hub_pin: str = Header('')):
-    _auth(x_setup_token, x_hub_pin)
+def del_member(mid: int, x_hub_pin: str = Header('')):
+    _auth(x_hub_pin)
     db.x('DELETE FROM members WHERE id=?', (mid,)); return {'ok': True}
