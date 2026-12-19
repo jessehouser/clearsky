@@ -34,7 +34,7 @@ def test_flat_light_theme_setup_and_settings():
 
 def test_static_assets_v75_features():
     html = (ROOT / 'app/static/index.html').read_text()
-    assert '?v=76' in html
+    assert '?v=77' in html
     assert 'flat-light' in html
     assert '50|60|70|80|90|110|125|150' in html
     app_js = (ROOT / 'app/static/app.js').read_text()
@@ -48,3 +48,52 @@ def test_static_assets_v75_features():
     assert 'flat-light' in uitheme_js
     assert 'resource-intensive' in uitheme_js
     assert 'thGlassOpts' in uitheme_js
+
+
+def test_auto_theme_settings_validation_and_backup_roundtrip():
+    with tempfile.TemporaryDirectory() as d:
+        c, main = _make_app(d)
+        import app.rewards as rewards
+        rewards.init()
+
+        st = c.get('/api/settings').json()
+        assert st['ui_theme_auto'] is False
+        assert st['ui_theme_day'] == 'flat-light'
+        assert st['ui_theme_night'] == 'flat'
+
+        ut = c.get('/api/ui-theme').json()
+        assert ut == {'theme': 'glass', 'auto': False, 'day': 'flat-light', 'night': 'flat'}
+
+        # Update auto-theme settings
+        r = c.put('/api/settings', json={'ui_theme_auto': True, 'ui_theme_day': 'paper', 'ui_theme_night': 'terminal'})
+        assert r.status_code == 200
+        assert c.get('/api/ui-theme').json() == {'theme': 'glass', 'auto': True, 'day': 'paper', 'night': 'terminal'}
+
+        # Reject invalid themes
+        assert c.put('/api/settings', json={'ui_theme_day': 'nope'}).status_code == 400
+        assert c.put('/api/settings', json={'ui_theme_night': 'nope'}).status_code == 400
+
+        # Export & import round-trip
+        exp = c.get('/api/backup/export').json()
+        assert exp['settings']['ui_theme_auto'] is True
+        assert exp['settings']['ui_theme_day'] == 'paper'
+        assert exp['settings']['ui_theme_night'] == 'terminal'
+
+        assert c.put('/api/settings', json={'ui_theme_auto': False, 'ui_theme_day': 'flat-light', 'ui_theme_night': 'flat'}).status_code == 200
+        imp = c.post('/api/backup/import', json={'confirm': True, 'mode': 'replace', 'data': exp})
+        assert imp.status_code == 200
+        assert c.get('/api/ui-theme').json() == {'theme': 'glass', 'auto': True, 'day': 'paper', 'night': 'terminal'}
+
+
+def test_flat_light_contrast_and_auto_theme_static_assets():
+    css = (ROOT / 'app/static/themes.css').read_text()
+    assert '[data-theme=flat-light]' in css
+    assert ':root[data-theme=flat-light] .nowfull' in css
+    assert ':root[data-theme=flat-light] :is(.camfull,.vidfull,.vidpip)' in css
+    assert ':root[data-theme=flat-light] .vcard .vplay' in css
+    assert ':root[data-theme=flat-light] .cam .nostream' in css
+    uit = (ROOT / 'app/static/uitheme.js').read_text()
+    assert 'syncFromSettings' in uit and 'thAutoSeg' in uit and 'thDaySel' in uit and 'thNightSel' in uit
+    assert 'rise: 420, set: 1140' in uit
+    html = (ROOT / 'app/static/index.html').read_text()
+    assert 'hubThemeAuto' in html and 'hubSun' in html

@@ -40,6 +40,9 @@ DEFAULT_SETTINGS = {
     'osk': True,
     'theme_anim': True,
     'ui_theme': 'glass',  # design language (v=39): see main.UI_THEMES
+    'ui_theme_auto': False,  # v=77: auto day/night theme switching at sunrise/sunset
+    'ui_theme_day': 'flat-light',
+    'ui_theme_night': 'flat',
     'pin': '',
     'ical_feeds': [],
     'google': {'client_id': '', 'client_secret': '', 'redirect_uri': '', 'refresh_token': '', 'account': '', 'calendars': [],

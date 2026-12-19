@@ -45,7 +45,7 @@ def healthz():
 
 # ---------------- settings ----------------
 PUBLIC_KEYS = ['chore_celebration', 'weather', 'clock24', 'week_start', 'day_start_hour', 'day_end_hour', 'night', 'idle_return_min', 'osk', 'theme_anim',
-               'cameras', 'camera_layout', 'camera_mode', 'ui_theme', 'tabs', 'meal_slots']
+               'cameras', 'camera_layout', 'camera_mode', 'ui_theme', 'ui_theme_auto', 'ui_theme_day', 'ui_theme_night', 'tabs', 'meal_slots']
 UI_THEMES = ('glass', 'flat', 'flat-light', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
 
 @app.get('/api/settings')
@@ -71,7 +71,15 @@ def get_settings():
 
 @app.get('/api/ui-theme')
 def ui_theme():
-    t = db.get_setting('ui_theme'); return {'theme': t if t in UI_THEMES else 'glass'}
+    t = db.get_setting('ui_theme')
+    d = db.get_setting('ui_theme_day')
+    n = db.get_setting('ui_theme_night')
+    return {
+        'theme': t if t in UI_THEMES else 'glass',
+        'auto': bool(db.get_setting('ui_theme_auto')),
+        'day': d if d in UI_THEMES else 'flat-light',
+        'night': n if n in UI_THEMES else 'flat',
+    }
 
 @app.get('/api/tabs')
 def tabs_get():
@@ -104,6 +112,8 @@ async def put_settings(req: Request, x_hub_pin: str = Header('')):
     for k, v in b.items():
         if k == 'chore_celebration' and v not in ('full', 'subtle', 'off'): raise HTTPException(400, 'chore_celebration must be full, subtle or off')
         if k == 'ui_theme' and v not in UI_THEMES: raise HTTPException(400, 'unknown theme')
+        if k == 'ui_theme_auto': v = b[k] = bool(v)
+        if k in ('ui_theme_day', 'ui_theme_night') and v not in UI_THEMES: raise HTTPException(400, 'unknown theme')
         if k == 'camera_mode' and v not in ('live', 'snapshot'): raise HTTPException(400, 'camera_mode must be live or snapshot')
         if k == 'tabs':
             try: v = b[k] = tabs.clean(v, strict=True)

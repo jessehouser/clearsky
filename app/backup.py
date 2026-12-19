@@ -163,6 +163,10 @@ def _wipe_and_load(data):
             except ValueError: continue
         if k == 'camera_layout': v = camcfg.clean_layout(v)
         if k == 'tabs': v = tabs.clean(v)
+        if k == 'ui_theme_auto': v = bool(v)
+        if k in ('ui_theme', 'ui_theme_day', 'ui_theme_night'):
+            from . import main as _main
+            if v not in _main.UI_THEMES: v = 'flat-light' if k == 'ui_theme_day' else ('flat' if k == 'ui_theme_night' else 'glass')
         if k == 'meal_slots':
             sl = ['breakfast', 'lunch', 'dinner', 'snack']
             v = [s for s in sl if isinstance(v, list) and s in v] or sl

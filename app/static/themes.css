@@ -81,6 +81,41 @@
 :root[data-theme=flat-light] code,:root[data-theme=flat-light] .mono{background:#e2e8f0}
 :root[data-theme=flat-light] .rail{border-radius:1rem}:root[data-theme=flat-light] .tab{border-radius:.75rem}
 :root[data-theme=flat-light] .dim{color:rgba(255,255,255,.4)}
+:root[data-theme=flat-light] .pbtn svg{color:inherit;fill:currentColor}
+:root[data-theme=flat-light] .pbtn.on{background:#2563eb;border-color:#2563eb;color:#ffffff}
+:root[data-theme=flat-light] .tracks .tr.now{background:#dbeafe;color:#0f172a}
+:root[data-theme=flat-light] .mini .scrub-track,:root[data-theme=flat-light] input[type=range].vol::-webkit-slider-runnable-track{background:rgba(15,23,42,.18)}
+:root[data-theme=flat-light] input[type=range].vol::-moz-range-track{background:rgba(15,23,42,.18)}
+:root[data-theme=flat-light] .srcbadge{color:#15803d!important;background:#dcfce7!important}
+:root[data-theme=flat-light] .srcbadge.px{color:#92400e!important;background:#fef3c7!important}
+:root[data-theme=flat-light] .cam .nostream{color:rgba(255,255,255,.88)}
+:root[data-theme=flat-light] :is(.camfull,.vidfull,.vidpip) :is(.btn,.pbtn):not(.big):not(.primary):not(.on){background:rgba(15,23,42,.72);border-color:rgba(255,255,255,.42);color:#ffffff}
+:root[data-theme=flat-light] :is(.camfull,.vidfull,.vidpip) :is(.pbtn.big,.pbtn.on,.btn.primary){background:#2563eb;border-color:#2563eb;color:#ffffff}
+:root[data-theme=flat-light] :is(.vidfull,.vidpip) .vbar{background:rgba(15,23,42,.88);border:1px solid rgba(255,255,255,.28);color:#ffffff}
+:root[data-theme=flat-light] :is(.vidfull,.vidpip) .vt span,:root[data-theme=flat-light] :is(.vidfull,.vidpip) .scrub :is(.t0,.t1){color:rgba(255,255,255,.82)}
+:root[data-theme=flat-light] :is(.vidfull,.vidpip) :is(.scrub-track,input[type=range].vol::-webkit-slider-runnable-track){background:rgba(255,255,255,.32)}
+:root[data-theme=flat-light] :is(.vidfull,.vidpip) input[type=range].vol::-moz-range-track{background:rgba(255,255,255,.32)}
+:root[data-theme=flat-light] .vcard .vplay{background:rgba(15,23,42,.72);color:#ffffff;border:2px solid #ffffff}
+:root[data-theme=flat-light] .vcard .vplay svg{color:#ffffff;fill:currentColor}
+/* Flat Light fullscreen music player: crisp light scene */
+:root[data-theme=flat-light] .nowfull{--ink:15,23,42;--hi:#020617;--text:#0f172a;--muted:#475569;--faint:#64748b;--on-accent:#ffffff;color:#0f172a;background:var(--page)}
+:root[data-theme=flat-light] .nowfull .nf-bg{filter:blur(48px) saturate(.9) brightness(1.3);opacity:.38}
+:root[data-theme=flat-light] .nowfull .nf-shade{background:linear-gradient(160deg,rgba(241,244,249,.9),rgba(248,250,252,.96))}
+:root[data-theme=flat-light] .nowfull :is(h2,.scrub .t0,.scrub .t1,.volwrap){color:#0f172a;text-shadow:none}
+:root[data-theme=flat-light] .nowfull .nf-artist{color:#334155;text-shadow:none}
+:root[data-theme=flat-light] .nowfull .nf-album{color:#475569;text-shadow:none}
+:root[data-theme=flat-light] .nowfull .nf-art{box-shadow:0 12px 30px rgba(15,23,42,.18);border:4px solid #ffffff}
+:root[data-theme=flat-light] .nowfull :is(.pbtn,.btn):not(.big):not(.primary):not(.on){background:#ffffff;border:1px solid #cbd5e1;color:#0f172a;box-shadow:0 1px 2px rgba(15,23,42,.1)}
+:root[data-theme=flat-light] .nowfull .pbtn.on{background:#2563eb;border-color:#2563eb;color:#ffffff}
+:root[data-theme=flat-light] .nowfull .pbtn.big{background:#2563eb;border-color:#2563eb;color:#ffffff}
+:root[data-theme=flat-light] .nowfull .pbtn svg{color:inherit;fill:currentColor}
+:root[data-theme=flat-light] .nowfull :is(.scrub-thumb,input[type=range].vol::-webkit-slider-thumb){background:#2563eb;border:2px solid #ffffff}
+:root[data-theme=flat-light] .nowfull input[type=range].vol::-moz-range-thumb{background:#2563eb;border:2px solid #ffffff}
+:root[data-theme=flat-light] .nowfull :is(.scrub-track,input[type=range].vol::-webkit-slider-runnable-track){background:rgba(15,23,42,.2)}
+:root[data-theme=flat-light] .nowfull input[type=range].vol::-moz-range-track{background:rgba(15,23,42,.2)}
+:root[data-theme=flat-light] .nowfull .nf-q.glass{background:#ffffff;border-color:#cbd5e1;color:#0f172a;box-shadow:0 8px 24px rgba(15,23,42,.16)}
+:root[data-theme=flat-light] .nowfull .nf-q .tracks .tr{color:#0f172a}
+:root[data-theme=flat-light] .nowfull .nf-q .tracks .tr.now{background:#dbeafe;color:#0f172a}
 :root[data-theme=flat-light]{--bm-sun:#e09b00}
 
 /* ---------- Paper: warm planner paper + ink ---------- */
@@ -199,7 +234,7 @@
 /* ---------- full-screen / overlay scenes (v=40): player, video, cameras ----------
    These sit on photos/video/dark scrims, so they get their own local palette instead of the page theme's (paper's ink-on-cream
    would be dark-on-dark there). Dark scene: light text/icons. Paper's player is the exception: a light paper scene (rules at the end). */
-:root:is([data-theme=flat],[data-theme=paper],[data-theme=contrast]) :is(.vidfull,.vidpip,.camfull,.cam .label,.cam .st,.vcard .vplay),
+:root:is([data-theme=flat],[data-theme=flat-light],[data-theme=paper],[data-theme=contrast]) :is(.vidfull,.vidpip,.camfull,.cam .label,.cam .st,.cam .nostream,.vcard .vplay),
 :root:is([data-theme=flat],[data-theme=paper],[data-theme=contrast]) .nowfull{--ink:255,255,255;--hi:#fff;--text:#fff;--muted:rgba(255,255,255,.78);--faint:rgba(255,255,255,.55);--on-accent:#fff;color:#fff}
 :root[data-theme=contrast] :is(.nowfull,.vidfull,.vidpip,.camfull){--on-accent:#000}
 :root:is([data-theme=flat],[data-theme=terminal],[data-theme=pipboy],[data-theme=contrast]) .nowfull :is(.pbtn,.btn):not(.big):not(.primary):not(.on),
@@ -246,7 +281,7 @@
 /* video + camera chrome */
 :root[data-theme]:not([data-theme=glass]) :is(.vidfull,.vidpip) .vbar{background:rgba(0,0,0,.82);border:var(--bw,1px) solid rgba(var(--ink),.35);color:var(--text)}
 :root[data-theme]:not([data-theme=glass]) .cam :is(.label,.st){background:rgba(0,0,0,.72);color:var(--text)}
-:root:is([data-theme=flat],[data-theme=paper],[data-theme=contrast]) .cam .st.live{color:#ff8a9a}
+:root:is([data-theme=flat],[data-theme=flat-light],[data-theme=paper],[data-theme=contrast]) .cam .st.live{color:#ff8a9a}
 :root[data-theme]:not([data-theme=glass]) .vcard .vplay{background:rgba(0,0,0,.65);color:var(--text);border:2px solid var(--text)}
 
 /* ---------- Settings: theme picker ---------- */
@@ -263,8 +298,9 @@
 .thsw[data-t=glass] .r,.thsw[data-t=glass] .p{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35)}.thsw[data-t=glass] .l{background:rgba(255,255,255,.8)}.thsw[data-t=glass] .a{background:linear-gradient(90deg,#8fa8ff,#c79bff)}
 .thsw[data-t=flat]{background:#11151d}.thsw[data-t=flat] .r,.thsw[data-t=flat] .p{background:#1f2634}.thsw[data-t=flat] .l{background:#dfe5f2}.thsw[data-t=flat] .a{background:#3d8bff}
 .thsw[data-t=flat-light]{background:#eef2f7}.thsw[data-t=flat-light] .r,.thsw[data-t=flat-light] .p{background:#ffffff;border:1px solid #cbd5e1}.thsw[data-t=flat-light] .l{background:#334155}.thsw[data-t=flat-light] .a{background:#2563eb}
-.th-glass-opts{margin-top:.875rem;padding-top:.875rem;border-top:1px solid var(--stroke2)}
-.th-glass-opts.dimmed{opacity:.72}
+.th-auto-opts,.th-glass-opts{margin-top:.875rem;padding-top:.875rem;border-top:1px solid var(--stroke2)}
+.th-auto-pair{margin-top:.625rem}
+.th-auto-pair.dimmed,.th-glass-opts.dimmed{opacity:.68}
 .thsw[data-t=paper]{background:#eae1cc}.thsw[data-t=paper] .r,.thsw[data-t=paper] .p{background:#fffdf7;box-shadow:0 1px 3px rgba(70,50,25,.25)}.thsw[data-t=paper] .l{background:#3a3126}.thsw[data-t=paper] .a{background:#b2452b}
 .thsw[data-t=terminal]{background:#010703}.thsw[data-t=terminal] .r,.thsw[data-t=terminal] .p{border:1px solid #3fd977;border-radius:1px}.thsw[data-t=terminal] .l{background:#7dffa8;box-shadow:0 0 .25rem #5dff94;border-radius:0}.thsw[data-t=terminal] .a{background:#5dff94;border-radius:0}
 .thsw[data-t=pipboy]{background:#0b0700}.thsw[data-t=pipboy] .r,.thsw[data-t=pipboy] .p{border:1px solid #e09a30;border-radius:0}.thsw[data-t=pipboy] .l{background:#ffc867;box-shadow:0 0 .25rem #ffb642;border-radius:0}.thsw[data-t=pipboy] .a{background:#ffb642;border-radius:0}

@@ -453,9 +453,9 @@ const wxi = (c, day = 1) => { const w = WX[c] || ['🌡️', '']; return (!day &
 async function loadWeather() {
   try {
     const w = await GET('/api/weather');
-    if (w.configured === false) { S.weather = null; $('#wx').innerHTML = '<div class="meta">Set your location in<br>Settings → Weather</div>'; return; }  // v=68: no location yet
+    if (w.configured === false) { S.weather = null; if (window.UITheme && UITheme.weather) UITheme.weather(null); $('#wx').innerHTML = '<div class="meta">Set your location in<br>Settings → Weather</div>'; return; }  // v=68: no location yet
     S.weather = w; const c = w.current, dl = w.daily;
-    Theme.weather(w); Precip.weather(w);
+    Theme.weather(w); Precip.weather(w); if (window.UITheme && UITheme.weather) UITheme.weather(w);
     const [ico, txt] = wxi(c.weather_code, c.is_day);
     const days = [1, 2, 3].map(i => `<div class="d"><b>${DOW[parseYmd(dl.time[i]).getDay()]}</b><span class="ico">${wxi(dl.weather_code[i])[0]}</span>${Math.round(dl.temperature_2m_max[i])}° / ${Math.round(dl.temperature_2m_min[i])}°</div>`).join('');
     $('#wx').innerHTML = `<div class="now"><span class="ico">${ico}</span>${Math.round(c.temperature_2m)}°</div><div class="meta">${esc(txt)}<br>H ${Math.round(dl.temperature_2m_max[0])}° · L ${Math.round(dl.temperature_2m_min[0])}°<br>${esc(w.name)}</div><div class="days">${days}</div>`;
@@ -1687,7 +1687,7 @@ window.addEventListener('hashchange', () => {
 (async function boot() {
   initOsk(); nosInit(); Theme.start({}); Precip.init();
   try { S.settings = await GET('/api/settings'); S.members = await GET('/api/members'); } catch (e) { $('#main').innerHTML = `<div class="empty">Can't reach the hub server: ${esc(e.message)}</div>`; setTimeout(() => location.reload(), 15000); return; }
-  try { UITheme.apply(S.settings.ui_theme); setInterval(() => UITheme.poll(), 60000); } catch (e) {}
+  try { UITheme.syncFromSettings(S.settings); setInterval(() => UITheme.poll(), 60000); } catch (e) {}
   if (S.settings.household_name) document.title = S.settings.household_name + ' · ' + ((window.HUBCFG && HUBCFG.appName) || 'Clearsky');
   if (S.settings.setup_needed === true && window.Setup) { Setup.start().catch(e => toast(e.message)); return; }  // v=63 first-run wizard (new databases only)
   Theme.setAnim(S.settings.theme_anim !== false && new URLSearchParams(location.search).get('anim') !== '0'); Precip.enable(S.settings.theme_anim !== false);
