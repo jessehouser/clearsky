@@ -82,8 +82,16 @@ async def _items(params, start=None, size=None):
     j = await jget('/Items', p)
     return [item(m) for m in j.get('Items') or []], j.get('TotalRecordCount', 0)
 
+async def _selected_libs():
+    """Effective library selection: saved IDs, else the default (music libraries, or all if none are music)."""
+    saved = [str(k) for k in (cfg().get('libraries') or []) if str(k).strip()]
+    if saved: return saved
+    all_l = await _all_libraries()
+    music = [x['key'] for x in all_l if x['type'] == 'music']
+    return music if music else [x['key'] for x in all_l]
+
 async def _items_libs(params, start=None, size=None):
-    libs = [str(k) for k in (cfg().get('libraries') or []) if str(k).strip()]
+    libs = await _selected_libs()
     if not libs:
         return await _items(params, start, size)
     if len(libs) == 1:
@@ -209,12 +217,23 @@ async def albums(start: int = 0, size: int = 120, sort: str = 'artist.titleSort,
 @router.get('/artists')
 async def artists(start: int = 0, size: int = 120):
     s = need()
-    libs = [str(k) for k in (s.get('libraries') or []) if str(k).strip()]
-    p = {'userId': s['user_id'], 'StartIndex': max(0, start), 'Limit': max(1, min(size, 300)), 'SortBy': 'SortName'}
-    if len(libs) == 1:
-        p['ParentId'] = libs[0]
-    j = await jget('/Artists/AlbumArtists', p)
-    return {'items': [dict(item(m), type='artist') for m in j.get('Items') or []], 'total': j.get('TotalRecordCount', 0), 'section': ''}
+    libs = await _selected_libs()
+    start, size = max(0, start), max(1, min(size, 300))
+    async def one(lib, st, sz):
+        p = {'userId': s['user_id'], 'StartIndex': st, 'Limit': sz, 'SortBy': 'SortName'}
+        if lib: p['ParentId'] = lib
+        j = await jget('/Artists/AlbumArtists', p)
+        return [dict(item(m), type='artist') for m in j.get('Items') or []], j.get('TotalRecordCount', 0)
+    if len(libs) <= 1:
+        items, total = await one(libs[0] if libs else '', start, size)
+        return {'items': items, 'total': total, 'section': ''}
+    merged, seen, total = [], set(), 0
+    for lib in libs:  # v=78: multiple selected libraries -> merge, de-duplicated by id
+        its, tot = await one(lib, 0, min(2000, start + size))
+        total += tot
+        for it in its:
+            if it['key'] not in seen: seen.add(it['key']); merged.append(it)
+    return {'items': merged[start:start + size], 'total': len(merged) if len(merged) < total else total, 'section': ''}
 
 def _id(key):
     if not ID_RE.match(key or ''): raise HTTPException(400, 'Bad item id')
@@ -257,8 +276,16 @@ async def playlist(key: str):
 
 @router.get('/search')
 async def search(q: str):
-    items, _ = await _items({'searchTerm': q[:100], 'IncludeItemTypes': 'MusicArtist,MusicAlbum,Audio', 'Limit': 60, 'Fields': TRACK_FIELDS})
+    libs = await _selected_libs()
+    items = []
+    for lib in (libs or ['']):
+        p = {'searchTerm': q[:100], 'IncludeItemTypes': 'MusicArtist,MusicAlbum,Audio', 'Limit': 60, 'Fields': TRACK_FIELDS}
+        if lib: p['ParentId'] = lib
+        its, _ = await _items(p)
+        items.extend(its)
     out = {'artist': [], 'album': [], 'track': []}
+    seen = set()
+    items = [it for it in items if not (it['key'] in seen or seen.add(it['key']))]
     for it in items:
         if it['type'] in out and len(out[it['type']]) < 20: out[it['type']].append(it)
     return out

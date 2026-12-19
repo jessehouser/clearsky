@@ -147,23 +147,29 @@ async def set_libraries(request: Request):
 
 @router.get('/sections')
 async def sections():
-    s = cfg()
     all_s = await _all_sections()
-    saved = [str(k) for k in (s.get('libraries') or []) if str(k).strip()]
+    keys, _ = await _selected_keys()
+    return [x for x in all_s if x['key'] in keys]
+
+async def _selected_keys():
+    """Effective library selection: saved IDs, else the default (music / artist-type libraries)."""
+    all_s = await _all_sections()
+    saved = [str(k) for k in (cfg().get('libraries') or []) if str(k).strip()]
     if saved:
-        picked = [x for x in all_s if x['key'] in saved]
-        if picked:
-            return picked
-    return [x for x in all_s if x['type'] == 'artist']
+        return {x['key'] for x in all_s if x['key'] in saved}, True
+    return {x['key'] for x in all_s if x['type'] == 'artist'}, False
 
 async def _section(section):
-    if section: return section
     secs = await sections()
+    if section:
+        if str(section) not in {str(x['key']) for x in secs}: raise HTTPException(404, 'That library is not included in Clearsky.')
+        return section
     if not secs: raise HTTPException(404, 'No library found on the Plex server.')
     return secs[0]['key']
 
 @router.get('/artists')
 async def artists(section: str = '', start: int = 0, size: int = 120):
+    if section: section = await _section(section)
     if section:
         mc = await pget(f'/library/sections/{section}/all', {'type': 8, 'sort': 'titleSort'}, start, size)
         return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': section}
@@ -187,6 +193,7 @@ async def albums(section: str = '', start: int = 0, size: int = 120, sort: str =
     # default: album artist (Plex titleSort: case-insensitive, ignores leading The/A), then year oldest-first, then album title; sorted by Plex so paging stays correct
     allowed = ('artist.titleSort,year,titleSort', 'artist.titleSort,album.titleSort', 'titleSort', 'addedAt:desc', 'year:desc', 'artist.titleSort')
     sort = sort if sort in allowed else 'artist.titleSort,year,titleSort'
+    if section: section = await _section(section)
     if section:
         mc = await pget(f'/library/sections/{section}/all', {'type': 9, 'sort': sort}, start, size)
         return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': section}
@@ -357,11 +364,14 @@ def vitem(m):
 
 @router.get('/video-sections')
 async def video_sections():
-    mc = await pget('/library/sections')
-    s = cfg(); pinned = set(map(str, s.get('video_sections') or []))
-    out = [{'key': d['key'], 'title': d['title'], 'type': d.get('type')} for d in mc.get('Directory', [])
-           if (str(d['key']) in pinned) or (d.get('type') in ('movie', 'show') and MV_RE.search(d.get('title', '')))]
-    return out
+    # v=78: video libraries follow the library selection. Default (uncustomized) = music libraries only, so a
+    # "Music Videos" library is NOT included until the user selects it. Once customized, exactly the selected
+    # video-type libraries (or music-video-titled ones) are used. Legacy 'video_sections' no longer adds libraries.
+    all_s = await _all_sections()
+    keys, customized = await _selected_keys()
+    if not customized: return []
+    return [{'key': d['key'], 'title': d['title'], 'type': d['type']} for d in all_s
+            if d['key'] in keys and (d['type'] in ('movie', 'show', 'clip') or (d['type'] != 'artist' and MV_RE.search(d['title'])))]
 
 @router.get('/videos')
 async def videos(section: str = '', start: int = 0, size: int = 120, sort: str = 'titleSort'):
@@ -389,6 +399,7 @@ async def shuffle_videos(section: str = '', size: int = 80):
 
 @router.get('/artist-videos/{key}')
 async def artist_videos(key: int):
+    if not await video_sections(): return []  # v=78: artist extras only when a music-video library is included
     mc = await pget(f'/library/metadata/{key}/extras')
     return [vitem(m) for m in mc.get('Metadata', []) if m.get('subtype') in ('musicVideo', None) or m.get('extraType') in (4, '4')]
 

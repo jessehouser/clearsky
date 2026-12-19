@@ -1391,7 +1391,7 @@ const MusicLibs = {
           <span class="libpick-name"><b>${esc(l.title)}</b></span>
           <span class="libtype-badge">${esc(l.type || 'library')}</span>
         </button>`).join('')}</div>`;
-      $('[data-libk]', m).forEach(b => b.onclick = () => {
+      $$('[data-libk]', m).forEach(b => b.onclick = () => {
         const k = b.dataset.libk;
         if (picked.has(k)) picked.delete(k); else picked.add(k);
         paint();
@@ -1403,6 +1403,7 @@ const MusicLibs = {
       try {
         await PUT(`/api/${svc}/libraries`, { libraries: [] });
         toast(`${label} set to default music libraries`);
+        Music.vlist = []; Music.items = []; Music.stack = [];
         m.close();
         if (S.tab === 'settings') { if (svc === 'plex') PlexLink.card(); else JellyfinLink.card(); }
         else if (S.tab === 'music') Music.render();
@@ -1412,6 +1413,7 @@ const MusicLibs = {
       try {
         await PUT(`/api/${svc}/libraries`, { libraries: [...picked] });
         toast(`${label} libraries saved`);
+        Music.vlist = []; Music.items = []; Music.stack = [];
         m.close();
         if (S.tab === 'settings') { if (svc === 'plex') PlexLink.card(); else JellyfinLink.card(); }
         else if (S.tab === 'music') Music.render();
