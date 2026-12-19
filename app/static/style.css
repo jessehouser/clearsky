@@ -1313,3 +1313,22 @@ body.setupmode.osk-open .setup{align-items:flex-start;padding-bottom:20rem}
 .sav{width:2.75rem;height:2.75rem;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.3rem;color:#111}
 .setupcard details{margin:.25rem 0 .5rem}.setupcard summary{cursor:pointer;min-height:2.5rem;display:flex;align-items:center}
 .setupcard code{font-size:.85em;padding:.05rem .3rem;border-radius:.3rem;background:rgba(var(--ink),.1)}
+
+/* v=76 Spotify playlist controls & Plex/Jellyfin library picker */
+.spbar{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;margin:0 0 .875rem}
+.mcard.sppl{position:relative;display:flex;flex-direction:column}
+.mcard.sppl .sppl-star{color:var(--gold,#f5b82e)}
+.mcard.sppl.is-hid{opacity:.72}
+.sppl-acts{display:flex;align-items:center;gap:.3125rem;margin-top:.5rem;flex-wrap:wrap}
+.sppl-btn{min-height:2rem;min-width:2rem;padding:0 .5rem;border-radius:.5rem;border:1px solid var(--stroke2);background:rgba(var(--ink),.07);color:inherit;font:inherit;font-size:.8125rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.sppl-btn.on{color:var(--gold,#f5b82e);border-color:var(--gold,#f5b82e);background:color-mix(in srgb,var(--gold,#f5b82e) 18%,transparent)}
+.sppl-btn:disabled{opacity:.35;cursor:default}
+.sppl-hidden-hdr{margin:1.25rem 0 .625rem;padding-top:.875rem;border-top:1px solid var(--stroke2)}
+.sppl-hidden-hdr h3{margin:0;font-size:1rem;color:var(--muted)}
+.libpick-list{display:flex;flex-direction:column;gap:.5rem}
+.libpick-row{display:flex;align-items:center;gap:.75rem;width:100%;text-align:left;padding:.75rem .875rem;border-radius:.75rem;border:1px solid var(--stroke2);background:rgba(var(--ink),.06);color:inherit;font:inherit;cursor:pointer}
+.libpick-row.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.libpick-chk{width:1.375rem;height:1.375rem;border-radius:.375rem;border:1px solid var(--stroke);display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.libpick-row.on .libpick-chk{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.libpick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libtype-badge{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;padding:.1875rem .5rem;border-radius:999px;background:rgba(var(--ink),.1);color:var(--muted);flex:none}

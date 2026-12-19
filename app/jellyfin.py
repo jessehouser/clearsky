@@ -82,13 +82,62 @@ async def _items(params, start=None, size=None):
     j = await jget('/Items', p)
     return [item(m) for m in j.get('Items') or []], j.get('TotalRecordCount', 0)
 
+async def _items_libs(params, start=None, size=None):
+    libs = [str(k) for k in (cfg().get('libraries') or []) if str(k).strip()]
+    if not libs:
+        return await _items(params, start, size)
+    if len(libs) == 1:
+        return await _items({**params, 'ParentId': libs[0]}, start, size)
+    all_items, total = [], 0
+    lim = size or 100
+    for lib_id in libs:
+        its, tot = await _items({**params, 'ParentId': lib_id}, 0, lim)
+        all_items.extend(its)
+        total += tot
+    st = start or 0
+    return all_items[st:st + lim], total
+
 TRACK_FIELDS = 'MediaSources,ParentId'
 
 # ---------- connection ----------
 @router.get('/status')
 async def status():
     s = cfg()
-    return {'linked': bool(s.get('token') and s.get('user_id')), 'account': s.get('user', ''), 'server': s.get('server_name', ''), 'url': s.get('url', '')}
+    return {'linked': bool(s.get('token') and s.get('user_id')), 'account': s.get('user', ''), 'server': s.get('server_name', ''), 'url': s.get('url', ''), 'libraries': list(s.get('libraries') or [])}
+
+async def _all_libraries():
+    s = need()
+    j = await jget(f"/Users/{s['user_id']}/Views")
+    return [{'key': str(v.get('Id', '')), 'title': v.get('Name', ''), 'type': (v.get('CollectionType') or 'other').lower()} for v in j.get('Items') or [] if v.get('Id')]
+
+@router.get('/libraries')
+async def libraries():
+    s = cfg()
+    all_l = await _all_libraries()
+    saved = [str(k) for k in (s.get('libraries') or []) if str(k).strip()]
+    if saved:
+        sel = set(saved)
+    else:
+        music = {x['key'] for x in all_l if x['type'] == 'music'}
+        sel = music if music else {x['key'] for x in all_l}
+    out = [{**x, 'selected': x['key'] in sel} for x in all_l]
+    return {'libraries': out, 'selected': [x['key'] for x in out if x['selected']], 'customized': bool(saved)}
+
+@router.put('/libraries')
+async def set_libraries(request: Request, x_hub_pin: str = Header('')):
+    _need_pin(x_hub_pin)
+    b = await request.json()
+    libs = b.get('libraries')
+    if not isinstance(libs, list):
+        raise HTTPException(400, 'libraries must be a list')
+    clean = [str(k).strip() for k in libs if str(k).strip()]
+    s = cfg()
+    if clean:
+        s['libraries'] = clean
+    else:
+        s.pop('libraries', None)
+    _save(s)
+    return {'ok': True, 'libraries': s.get('libraries') or []}
 
 async def _public_info(u):
     try: r = await client.get(u + '/System/Info/Public', timeout=8)
@@ -154,13 +203,17 @@ SORTS = {'artist.titleSort,year,titleSort': 'AlbumArtist,ProductionYear,SortName
 @router.get('/albums')
 async def albums(start: int = 0, size: int = 120, sort: str = 'artist.titleSort,year,titleSort'):
     sb = SORTS.get(sort, SORTS['artist.titleSort,year,titleSort'])
-    items, total = await _items({'IncludeItemTypes': 'MusicAlbum', 'SortBy': sb, 'SortOrder': 'Descending' if sort.endswith(':desc') else 'Ascending', 'Fields': 'ChildCount'}, max(0, start), max(1, min(size, 300)))
+    items, total = await _items_libs({'IncludeItemTypes': 'MusicAlbum', 'SortBy': sb, 'SortOrder': 'Descending' if sort.endswith(':desc') else 'Ascending', 'Fields': 'ChildCount'}, max(0, start), max(1, min(size, 300)))
     return {'items': items, 'total': total, 'section': ''}
 
 @router.get('/artists')
 async def artists(start: int = 0, size: int = 120):
     s = need()
-    j = await jget('/Artists/AlbumArtists', {'userId': s['user_id'], 'StartIndex': max(0, start), 'Limit': max(1, min(size, 300)), 'SortBy': 'SortName'})
+    libs = [str(k) for k in (s.get('libraries') or []) if str(k).strip()]
+    p = {'userId': s['user_id'], 'StartIndex': max(0, start), 'Limit': max(1, min(size, 300)), 'SortBy': 'SortName'}
+    if len(libs) == 1:
+        p['ParentId'] = libs[0]
+    j = await jget('/Artists/AlbumArtists', p)
     return {'items': [dict(item(m), type='artist') for m in j.get('Items') or []], 'total': j.get('TotalRecordCount', 0), 'section': ''}
 
 def _id(key):
@@ -186,7 +239,7 @@ async def artist_tracks(key: str):
 @router.get('/shuffle-tracks')
 async def shuffle_tracks(size: int = 80):
     size = max(1, min(int(size), 200))
-    items, total = await _items({'IncludeItemTypes': 'Audio', 'SortBy': 'Random', 'Fields': TRACK_FIELDS}, 0, size + 20)
+    items, total = await _items_libs({'IncludeItemTypes': 'Audio', 'SortBy': 'Random', 'Fields': TRACK_FIELDS}, 0, size + 20)
     items = [x for x in items if x.get('playable') is not False][:size]
     return {'items': items, 'total': total, 'section': '', 'more': total > len(items)}
 

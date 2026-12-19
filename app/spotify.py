@@ -1,7 +1,7 @@
 """Spotify Connect remote control. Client secret and tokens stay on the server."""
 from __future__ import annotations
 
-import base64, hashlib, logging, os, secrets, time, urllib.parse, threading, io
+import base64, datetime as dt, hashlib, logging, os, secrets, time, urllib.parse, threading, io
 from concurrent.futures import ThreadPoolExecutor
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -691,12 +691,137 @@ def api_disconnect(x_hub_pin: str = Header('')):
     return status()
 
 
+VALID_PL_SORTS = ('default', 'manual', 'last_played')
+
+
+def _pl_prefs_map():
+    rows = db.q('SELECT playlist_id, favorite, hidden, sort_order, last_played_at FROM spotify_playlist_prefs')
+    return {
+        r['playlist_id']: {
+            'favorite': bool(r['favorite']),
+            'hidden': bool(r['hidden']),
+            'sort_order': r['sort_order'],
+            'last_played_at': r['last_played_at'] or '',
+        }
+        for r in rows
+    }
+
+
+def _pl_sort_mode():
+    m = (_cfg().get('playlist_sort') or 'default').strip()
+    return m if m in VALID_PL_SORTS else 'default'
+
+
+def _touch_playlist_played(pid: str):
+    pid = (pid or '').strip()
+    if not pid:
+        return
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    db.x(
+        '''INSERT INTO spotify_playlist_prefs(playlist_id, last_played_at) VALUES(?, ?)
+           ON CONFLICT(playlist_id) DO UPDATE SET last_played_at=excluded.last_played_at''',
+        (pid, now),
+    )
+
+
+def _playlist_id_from_uri(uri: str) -> str:
+    u = str(uri or '').strip()
+    if u.startswith('spotify:playlist:'):
+        return u.split(':')[-1].strip()
+    return ''
+
+
+@router.get('/playlists/prefs')
+def api_playlist_prefs():
+    return {'sort': _pl_sort_mode(), 'prefs': _pl_prefs_map()}
+
+
+@router.put('/playlists/prefs/sort')
+async def api_playlist_prefs_sort(req: Request):
+    b = await req.json()
+    mode = str(b.get('sort') or 'default').strip()
+    if mode not in VALID_PL_SORTS:
+        raise HTTPException(400, 'invalid sort mode')
+    r = _raw()
+    r['playlist_sort'] = mode
+    _put(r)
+    return {'sort': mode}
+
+
+@router.put('/playlists/prefs/order')
+async def api_playlist_prefs_order(req: Request):
+    b = await req.json()
+    order = b.get('order')
+    if not isinstance(order, list):
+        raise HTTPException(400, 'order must be a list of playlist ids')
+    clean = [str(x).strip() for x in order if str(x).strip()]
+    with db._lock:
+        for idx, pid in enumerate(clean):
+            db.conn.execute(
+                '''INSERT INTO spotify_playlist_prefs(playlist_id, sort_order) VALUES(?, ?)
+                   ON CONFLICT(playlist_id) DO UPDATE SET sort_order=excluded.sort_order''',
+                (pid, idx),
+            )
+    if b.get('set_manual', True):
+        r = _raw()
+        r['playlist_sort'] = 'manual'
+        _put(r)
+    return {'ok': True, 'order': clean, 'sort': _pl_sort_mode()}
+
+
+@router.post('/playlists/prefs/played')
+async def api_playlist_prefs_played(req: Request):
+    b = await req.json()
+    pid = str(b.get('playlist_id') or '').strip() or _playlist_id_from_uri(b.get('uri') or b.get('context_uri') or '')
+    if not pid:
+        raise HTTPException(400, 'playlist_id required')
+    _touch_playlist_played(pid)
+    row = db.q1('SELECT playlist_id, favorite, hidden, sort_order, last_played_at FROM spotify_playlist_prefs WHERE playlist_id=?', (pid,))
+    return {'ok': True, 'playlist_id': pid, 'last_played_at': (row or {}).get('last_played_at', '')}
+
+
+@router.put('/playlists/prefs/{pid}')
+async def api_playlist_pref_set(pid: str, req: Request):
+    pid = (pid or '').strip()
+    if not pid:
+        raise HTTPException(400, 'playlist_id required')
+    b = await req.json()
+    cur = db.q1('SELECT favorite, hidden, sort_order, last_played_at FROM spotify_playlist_prefs WHERE playlist_id=?', (pid,)) or {
+        'favorite': 0, 'hidden': 0, 'sort_order': None, 'last_played_at': ''
+    }
+    fav = int(bool(b['favorite'])) if 'favorite' in b else int(bool(cur['favorite']))
+    hid = int(bool(b['hidden'])) if 'hidden' in b else int(bool(cur['hidden']))
+    so = b['sort_order'] if 'sort_order' in b else cur['sort_order']
+    if so is not None:
+        so = int(so)
+    lp = cur['last_played_at'] or ''
+    db.x(
+        '''INSERT INTO spotify_playlist_prefs(playlist_id, favorite, hidden, sort_order, last_played_at)
+           VALUES(?, ?, ?, ?, ?)
+           ON CONFLICT(playlist_id) DO UPDATE SET favorite=excluded.favorite, hidden=excluded.hidden, sort_order=excluded.sort_order''',
+        (pid, fav, hid, so, lp),
+    )
+    return {'playlist_id': pid, 'favorite': bool(fav), 'hidden': bool(hid), 'sort_order': so, 'last_played_at': lp}
+
+
 @router.get('/playlists')
 def api_playlists():
     def _go():
         rows, total = _pages('/me/playlists', max_items=200)
         return {'items': [playlist_view(p) for p in rows], 'total': total}
-    return _memo('pl', 60, _go)
+    res = _memo('pl', 60, _go)
+    prefs = _pl_prefs_map()
+    items = []
+    for it in res.get('items') or []:
+        p = prefs.get(it.get('key'), {})
+        items.append({
+            **it,
+            'favorite': bool(p.get('favorite')),
+            'hidden': bool(p.get('hidden')),
+            'sort_order': p.get('sort_order'),
+            'last_played_at': p.get('last_played_at', ''),
+        })
+    return {'items': items, 'total': res.get('total', len(items)), 'sort': _pl_sort_mode(), 'prefs': prefs}
 
 
 @router.get('/albums')
@@ -905,6 +1030,12 @@ async def api_play(req: Request, device_id: str = ''):
                 _call('PUT', '/me/player/play', params={'device_id': dev}, body=body)
         else:
             raise
+    pl_id = _playlist_id_from_uri(body.get('context_uri') or b.get('context_uri') or b.get('uri') or '')
+    if pl_id:
+        try:
+            _touch_playlist_played(pl_id)
+        except Exception:
+            pass
     return {'ok': True, 'device_id': dev}
 
 

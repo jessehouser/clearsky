@@ -23,7 +23,7 @@ KEEP = 30
 MAX_BYTES = 40 * 1024 * 1024
 
 # tables: name -> (section, columns come from PRAGMA). Order = insert order.
-CORE = ['members', 'events', 'chores', 'chore_assignees', 'recipes', 'meal_plan', 'prep_tasks', 'prep_notes', 'grocery', 'reward_categories', 'rewards']
+CORE = ['members', 'events', 'chores', 'chore_assignees', 'recipes', 'meal_plan', 'prep_tasks', 'prep_notes', 'grocery', 'reward_categories', 'rewards', 'spotify_playlist_prefs']
 HISTORY = ['chore_log', 'chore_log_share', 'reward_weeks', 'reward_claims']
 # settings that are never exported / never imported (secrets, runtime state, device-specific)
 EXCLUDED_KEYS = {'google': 'Google client secret, refresh token, service-account key (kept on the hub)', 'google_pkce': 'temporary OAuth state',
@@ -32,7 +32,7 @@ EXCLUDED_KEYS = {'google': 'Google client secret, refresh token, service-account
                  'frigate': 'Frigate connection (password stays in the hub’s encrypted store)'}
 SECRETISH = re.compile(r'secret|token|passw|api_?key|pin$|credential|pkce', re.I)
 # non-secret preferences carried from otherwise-excluded service settings; merged into the hub's existing object on import
-SAFE_SUB = {'google': ['calendars', 'default_calendar', 'home', 'redirect_uri', 'sa_calendar_id'], 'plex': ['server_name', 'url'], 'jellyfin': ['url', 'server_name'], 'homeassistant': ['url', 'entity'], 'spotify': ['preferred_device'], 'frigate': ['url', 'user']}
+SAFE_SUB = {'google': ['calendars', 'default_calendar', 'home', 'redirect_uri', 'sa_calendar_id'], 'plex': ['server_name', 'url', 'libraries'], 'jellyfin': ['url', 'server_name', 'libraries'], 'homeassistant': ['url', 'entity'], 'spotify': ['preferred_device', 'playlist_sort'], 'frigate': ['url', 'user']}
 HISTORY_ONLY_KEYS = {'rewards_state'}
 NOTE_EXCLUDED = ['Spotify access/refresh tokens, client id and client secret, connected accounts', 'Google OAuth client secret and refresh token, Google service-account key (/etc/clearsky/google-sa.json)',
                  'Plex token and account', 'Jellyfin sign-in', 'Home Assistant token', 'Calendar links, usernames and passwords (kept in the hub’s encrypted store)', 'Settings PIN', 'anything in /etc/clearsky/hub.env', 'temporary OAuth/PKCE state and network-guard runtime state', 'uploaded recipe photos and reward images unless "Include images" is checked']

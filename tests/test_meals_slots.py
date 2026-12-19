@@ -13,7 +13,7 @@ from app import db, main
 
 with TestClient(main.app, client=('127.0.0.1', 50000)) as client:
     # 1. Schema version 5 & meal_plan.member_id
-    assert db.conn.execute('PRAGMA user_version').fetchone()[0] == 5
+    assert db.conn.execute('PRAGMA user_version').fetchone()[0] >= 5
     cols = [r['name'] for r in db.conn.execute('PRAGMA table_info(meal_plan)').fetchall()]
     assert 'member_id' in cols
 

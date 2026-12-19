@@ -1083,7 +1083,10 @@ const Music = {
         const map = { playlists: L.playlists, albums: L.albums, tracks: L.tracks, artists: L.artists, recent: L.recent };
         Music.items = map[v] || []; Music.total = Music.items.length;
       } else if (v === 'playlists') {
-        const r = await Music.spGet('/api/spotify/playlists', () => Music.spBrowse()); Music.items = r.items || r; Music.total = r.total ?? Music.items.length;
+        const r = await Music.spGet('/api/spotify/playlists', () => Music.spBrowse());
+        Music.items = r.items || r; Music.total = r.total ?? Music.items.length;
+        if (r.sort) Music.spPlSort = r.sort;
+        if (r.prefs) Music.spPlPrefs = r.prefs;
       } else if (v === 'artists') {
         const r = await Music.spGet('/api/spotify/artists', () => Music.spBrowse()); Music.items = r.items || []; Music.total = r.total ?? Music.items.length;
       } else if (v === 'recent') {
@@ -1101,9 +1104,83 @@ const Music = {
       Music.list = Music.items;
       $('#mBody').innerHTML = Music.trackList(Music.items, true) + (Music.items.length < Music.total && v === 'tracks' ? `<div style="text-align:center;margin:1rem"><button class="btn" data-mm="spmore">More</button></div>` : '');
       Music.markNow();
+    } else if (v === 'playlists') {
+      Music.renderSpPlaylists();
     } else {
       $('#mBody').innerHTML = Music.items.length ? `<div class="mgrid">${Music.items.map(Music.card).join('')}</div>` + (Music.items.length < Music.total ? `<div style="text-align:center;margin:1rem"><button class="btn" data-mm="spmore">More</button></div>` : '') : `<div class="empty">Nothing here yet.</div>`;
     }
+  },
+  spPlSort: 'default',
+  spPlPrefs: {},
+  spShowHidden: false,
+  spPrefOf(it) {
+    const p = (Music.spPlPrefs && Music.spPlPrefs[it.key]) || {};
+    return {
+      favorite: p.favorite !== undefined ? !!p.favorite : !!it.favorite,
+      hidden: p.hidden !== undefined ? !!p.hidden : !!it.hidden,
+      sort_order: p.sort_order !== undefined ? p.sort_order : (it.sort_order ?? null),
+      last_played_at: p.last_played_at !== undefined ? p.last_played_at : (it.last_played_at || ''),
+    };
+  },
+  sortSpPlaylists(items) {
+    const mode = Music.spPlSort || 'default';
+    const tagged = (items || []).map((it, i) => ({ it, i, p: Music.spPrefOf(it) }));
+    const vis = tagged.filter(x => !x.p.hidden);
+    const hid = tagged.filter(x => x.p.hidden);
+    vis.sort((a, b) => {
+      if (a.p.favorite !== b.p.favorite) return a.p.favorite ? -1 : 1;
+      if (mode === 'manual') {
+        const ao = a.p.sort_order == null ? 1e9 : a.p.sort_order;
+        const bo = b.p.sort_order == null ? 1e9 : b.p.sort_order;
+        if (ao !== bo) return ao - bo;
+      } else if (mode === 'last_played') {
+        const al = a.p.last_played_at || '';
+        const bl = b.p.last_played_at || '';
+        if (al !== bl) return al > bl ? -1 : 1;
+      }
+      return a.i - b.i;
+    });
+    return { visible: vis, hidden: hid };
+  },
+  spPlCard(entry, idx, total, mode, isHidden) {
+    const { it, p } = entry;
+    let sub = `${it.count || 0} tracks`;
+    if (mode === 'last_played' && p.last_played_at) {
+      try { const d = new Date(p.last_played_at); if (!isNaN(d)) sub += ' · ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch (e) {}
+    }
+    const moveBtns = (mode === 'manual' && !isHidden)
+      ? `<button type="button" class="sppl-btn" data-spmove="${esc(it.key)}:-1" ${idx === 0 ? 'disabled' : ''} title="Move earlier" aria-label="Move earlier">←</button><button type="button" class="sppl-btn" data-spmove="${esc(it.key)}:1" ${idx === total - 1 ? 'disabled' : ''} title="Move later" aria-label="Move later">→</button>`
+      : '';
+    return `<div class="mcard sppl ${p.favorite ? 'is-fav' : ''} ${isHidden ? 'is-hid' : ''}" data-mo="playlist:${esc(it.key)}">
+      <div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}')"` : ''}>${it.thumb ? '' : '💿'}</div>
+      <b>${p.favorite ? '<span class="sppl-star">★</span> ' : ''}${esc(it.title)}</b>
+      <span>${esc(sub)}</span>
+      <div class="sppl-acts">
+        <button type="button" class="sppl-btn ${p.favorite ? 'on' : ''}" data-spfav="${esc(it.key)}" title="${p.favorite ? 'Unfavorite' : 'Favorite'}" aria-label="${p.favorite ? 'Unfavorite' : 'Favorite'}">${p.favorite ? '★' : '☆'}</button>
+        ${moveBtns}
+        <button type="button" class="sppl-btn" data-sphide="${esc(it.key)}" title="${isHidden ? 'Unhide' : 'Hide'}" aria-label="${isHidden ? 'Unhide' : 'Hide'}">${isHidden ? 'Unhide' : 'Hide'}</button>
+      </div>
+    </div>`;
+  },
+  renderSpPlaylists() {
+    const host = $('#mBody'); if (!host) return;
+    const mode = Music.spPlSort || 'default';
+    const { visible, hidden } = Music.sortSpPlaylists(Music.items);
+    const bar = `<div class="spbar">
+      <div class="seg" aria-label="Sort playlists">
+        <button type="button" data-spsort="default" class="${mode === 'default' ? 'on' : ''}">Spotify order</button>
+        <button type="button" data-spsort="manual" class="${mode === 'manual' ? 'on' : ''}">Manual</button>
+        <button type="button" data-spsort="last_played" class="${mode === 'last_played' ? 'on' : ''}">Last played</button>
+      </div>
+      ${hidden.length ? `<button type="button" class="btn sm ${Music.spShowHidden ? 'primary' : ''}" data-spshwhid>${Music.spShowHidden ? 'Hide' : 'Show'} hidden (${hidden.length})</button>` : ''}
+    </div>`;
+    const mainGrid = visible.length
+      ? `<div class="mgrid">${visible.map((e, i) => Music.spPlCard(e, i, visible.length, mode, false)).join('')}</div>`
+      : (hidden.length ? '<div class="empty">All playlists are hidden. Tap “Show hidden” above to unhide them.</div>' : '<div class="empty">Nothing here yet.</div>');
+    const hidBlock = (Music.spShowHidden && hidden.length)
+      ? `<div class="sppl-hidden-hdr"><h3>Hidden playlists (${hidden.length})</h3></div><div class="mgrid">${hidden.map((e, i) => Music.spPlCard(e, i, hidden.length, mode, true)).join('')}</div>`
+      : '';
+    host.innerHTML = bar + mainGrid + hidBlock;
   },
   async spSearch(q) {
     Music.q = q;
@@ -1297,6 +1374,52 @@ const SpotifyLink = {
   },
 };
 
+const MusicLibs = {
+  async open(svc) {
+    const label = svc === 'jellyfin' ? 'Jellyfin' : 'Plex';
+    const m = modal(`<h2>${label} libraries</h2><div class="mbody" id="mlBody"><div class="empty">Loading libraries…</div></div>
+      <div class="mfoot"><button type="button" class="btn" id="mlDef">Use default (music)</button><div class="grow"></div><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="mlSave" disabled>Save libraries</button></div>`);
+    let r;
+    try { r = await GET(`/api/${svc}/libraries`); } catch (e) { $('#mlBody', m).innerHTML = `<p class="err">⚠️ ${esc(e.message)}</p>`; return; }
+    const libs = r.libraries || [];
+    if (!libs.length) { $('#mlBody', m).innerHTML = '<p class="muted">No libraries found on this server.</p>'; return; }
+    const picked = new Set(r.selected || []);
+    const paint = () => {
+      $('#mlBody', m).innerHTML = `<p class="muted" style="margin-top:0">Choose which libraries from your ${label} server to include in Clearsky.</p>
+        <div class="libpick-list">${libs.map(l => `<button type="button" class="libpick-row ${picked.has(l.key) ? 'on' : ''}" data-libk="${esc(l.key)}">
+          <span class="libpick-chk">${picked.has(l.key) ? '✓' : ''}</span>
+          <span class="libpick-name"><b>${esc(l.title)}</b></span>
+          <span class="libtype-badge">${esc(l.type || 'library')}</span>
+        </button>`).join('')}</div>`;
+      $('[data-libk]', m).forEach(b => b.onclick = () => {
+        const k = b.dataset.libk;
+        if (picked.has(k)) picked.delete(k); else picked.add(k);
+        paint();
+      });
+      $('#mlSave', m).disabled = false;
+    };
+    paint();
+    $('#mlDef', m).onclick = async () => {
+      try {
+        await PUT(`/api/${svc}/libraries`, { libraries: [] });
+        toast(`${label} set to default music libraries`);
+        m.close();
+        if (S.tab === 'settings') { if (svc === 'plex') PlexLink.card(); else JellyfinLink.card(); }
+        else if (S.tab === 'music') Music.render();
+      } catch (e) { fail(e); }
+    };
+    $('#mlSave', m).onclick = async () => {
+      try {
+        await PUT(`/api/${svc}/libraries`, { libraries: [...picked] });
+        toast(`${label} libraries saved`);
+        m.close();
+        if (S.tab === 'settings') { if (svc === 'plex') PlexLink.card(); else JellyfinLink.card(); }
+        else if (S.tab === 'music') Music.render();
+      } catch (e) { fail(e); }
+    };
+  },
+};
+
 const PlexLink = {
   async start() {
     let r; try { r = await POST('/api/plex/link/start'); } catch (e) { return fail(e); }
@@ -1308,7 +1431,7 @@ const PlexLink = {
       <div class="mfoot"><button class="btn" data-close>Cancel</button></div>`, { onClose: () => { alive = false; } });
     const poll = async () => {
       if (!alive) return;
-      try { const p = await GET('/api/plex/link/poll'); if (p.linked) { alive = false; m.close(); toast(`✅ Plex linked${p.account ? ' (' + p.account + ')' : ''}`); if (S.tab === 'music') Music.render(); else if (S.tab === 'settings') PlexLink.card(); return; } }
+      try { const p = await GET('/api/plex/link/poll'); if (p.linked) { alive = false; m.close(); toast(`✅ Plex linked${p.account ? ' (' + p.account + ')' : ''}`); if (S.tab === 'music') Music.render(); else if (S.tab === 'settings') PlexLink.card(); MusicLibs.open('plex'); return; } }
       catch (e) { $('#plStat', m).textContent = '⚠️ ' + e.message; if (/expired/i.test(e.message)) return; }
       setTimeout(poll, 3000);
     };
@@ -1331,7 +1454,8 @@ const PlexLink = {
   async card() {
     const el = $('#plexCard'); if (!el) return;
     let st; try { st = await GET('/api/plex/status'); } catch (e) { st = { linked: false }; }
-    el.innerHTML = `<h3>Music (Plex)</h3>${st.linked ? `<p>✅ Linked${st.account ? ' as <b>' + esc(st.account) + '</b>' : ''}${st.server ? ' · server <b>' + esc(st.server) + '</b>' : ''}</p><div class="plsrv"><span class="muted">Server address: <code>${esc(st.url || 'not set')}</code></span><button class="btn" data-mm="plexsrv">Change server</button></div><p class="muted" style="margin-top:0">Music streams through this hub; the Plex token never reaches the browser. Revoke anytime in Plex → Settings → Authorized Devices (“${esc(CFG.appName)}”).</p><button class="btn danger" data-mm="unlink">Unlink Plex</button>`
+    const libInfo = (st.libraries && st.libraries.length) ? `${st.libraries.length} selected` : 'Default (music)';
+    el.innerHTML = `<h3>Music (Plex)</h3>${st.linked ? `<p>✅ Linked${st.account ? ' as <b>' + esc(st.account) + '</b>' : ''}${st.server ? ' · server <b>' + esc(st.server) + '</b>' : ''}</p><div class="plsrv"><span class="muted">Server address: <code>${esc(st.url || 'not set')}</code></span><button class="btn" data-mm="plexsrv">Change server</button></div><div class="plsrv"><span class="muted">Libraries: <b>${esc(libInfo)}</b></span><button class="btn" data-mm="plexlibs">Choose libraries</button></div><p class="muted" style="margin-top:0">Music streams through this hub; the Plex token never reaches the browser. Revoke anytime in Plex → Settings → Authorized Devices (“${esc(CFG.appName)}”).</p><button class="btn danger" data-mm="unlink">Unlink Plex</button>`
       : `<p class="muted" style="margin-top:0">Not linked. Linking shows a 4-character code to enter at plex.tv/link — no password is typed here.</p><button class="btn primary" data-mm="link">Link Plex</button>`}`;
   },
 };
@@ -1350,7 +1474,7 @@ const JellyfinLink = {
       <div class="mfoot"><button class="btn" data-close>Cancel</button></div>`, { onClose: () => { alive = false; } });
     const poll = async () => {
       if (!alive) return;
-      try { const p = await GET('/api/jellyfin/quickconnect/poll'); if (p.linked) { alive = false; m.close(); toast(`✅ Jellyfin connected${p.account ? ' (' + p.account + ')' : ''}`); JellyfinLink.card(); return; } }
+      try { const p = await GET('/api/jellyfin/quickconnect/poll'); if (p.linked) { alive = false; m.close(); toast(`✅ Jellyfin connected${p.account ? ' (' + p.account + ')' : ''}`); JellyfinLink.card(); MusicLibs.open('jellyfin'); return; } }
       catch (e) { $('#jfStat', m).textContent = '⚠️ ' + e.message; if (/expired/i.test(e.message)) return; }
       setTimeout(poll, 3000);
     };
@@ -1359,14 +1483,16 @@ const JellyfinLink = {
   async login() {
     const url = JellyfinLink.url(), username = ($('#jfUser')?.value || '').trim(), password = $('#jfPw')?.value || '';
     if (!url || !username) return toast('Enter the server address and username');
-    try { const r = await POST('/api/jellyfin/login', { url, username, password }); toast(`✅ Jellyfin connected (${r.account})`); JellyfinLink.card(); } catch (e) { fail(e); }
+    try { const r = await POST('/api/jellyfin/login', { url, username, password }); toast(`✅ Jellyfin connected (${r.account})`); JellyfinLink.card(); MusicLibs.open('jellyfin'); } catch (e) { fail(e); }
   },
   async card() {
     const el = $('#jfCard'); if (!el) return;
     let st; try { st = await GET('/api/jellyfin/status'); } catch (e) { st = { linked: false }; }
     if (st.linked) {
+      const jfLibInfo = (st.libraries && st.libraries.length) ? `${st.libraries.length} selected` : 'Default (music)';
       el.innerHTML = `<h3>Music (Jellyfin)</h3><p>✅ Connected${st.account ? ' as <b>' + esc(st.account) + '</b>' : ''}${st.server ? ' · server <b>' + esc(st.server) + '</b>' : ''}</p>
         <div class="plsrv"><span class="muted">Server address: <code>${esc(st.url)}</code></span></div>
+        <div class="plsrv"><span class="muted">Libraries: <b>${esc(jfLibInfo)}</b></span><button class="btn" data-mm="jflibs">Choose libraries</button></div>
         <p class="muted" style="margin-top:0">Music streams through this hub; the Jellyfin sign-in never reaches the browser. Disconnecting also signs the hub out on the server.</p><button class="btn danger" id="jfOff">Disconnect Jellyfin</button>`;
       $('#jfOff').onclick = async () => { if (!(await uiConfirm('Disconnect Jellyfin?', { title: 'Disconnect Jellyfin', okLabel: 'Disconnect', danger: true }))) return; try { await POST('/api/jellyfin/unlink'); if (P.cur?.src === 'jellyfin') P.stop(); JellyfinLink.card(); } catch (e) { fail(e); } };
       return;
@@ -1410,7 +1536,7 @@ const HaLink = {
 /* ---------- taps ---------- */
 document.addEventListener('click', async e => {
   if (MiniBar.menuOpen && !e.target.closest('.mini-menu,[data-mmore],[data-mvolbtn]')) MiniBar.setMenu(false);  // v=50
-  const t = e.target.closest('[data-haent],[data-hatake],[data-haback],[data-hai],[data-mvolbtn],[data-mmore],[data-nf],[data-mp],[data-mm],[data-mv],[data-mo],[data-mt],[data-qrm],[data-qup],[data-qdn],[data-mq],[data-malbum],[data-mnp],[data-mvid],[data-msrc],[data-sv],[data-sacct],[data-sdev],[data-sdevtog],[data-sxfer],[data-spplay],[data-spshuff]'); if (!t) return;
+  const t = e.target.closest('[data-haent],[data-hatake],[data-haback],[data-hai],[data-mvolbtn],[data-mmore],[data-nf],[data-mp],[data-mm],[data-mv],[data-mo],[data-mt],[data-qrm],[data-qup],[data-qdn],[data-mq],[data-malbum],[data-mnp],[data-mvid],[data-msrc],[data-sv],[data-sacct],[data-sdev],[data-sdevtog],[data-sxfer],[data-spplay],[data-spshuff],[data-spsort],[data-spshwhid],[data-spfav],[data-sphide],[data-spmove]'); if (!t) return;
   const d = t.dataset;
   if (d.mvolbtn !== undefined) { MiniBar.setMenu(!MiniBar.menuOpen); return; }
   if (d.mmore !== undefined) { MiniBar.setMenu(!MiniBar.menuOpen); return; }
@@ -1432,11 +1558,52 @@ document.addEventListener('click', async e => {
       if (hit) return Sp.transfer(hit.id, true);
       return toast('No other Spotify device found. Open Spotify on a Premium device first.');
     }
+    if (d.spsort) {
+      const mode = d.spsort;
+      Music.spPlSort = mode; Music.renderSpPlaylists();
+      try { await PUT('/api/spotify/playlists/prefs/sort', { sort: mode }); } catch (x) { fail(x); }
+      return;
+    }
+    if (d.spshwhid !== undefined) { Music.spShowHidden = !Music.spShowHidden; return Music.renderSpPlaylists(); }
+    if (d.spfav) {
+      e.stopPropagation();
+      const id = d.spfav, cur = Music.spPrefOf({ key: id });
+      const next = { ...cur, favorite: !cur.favorite };
+      Music.spPlPrefs = { ...Music.spPlPrefs, [id]: next };
+      Music.renderSpPlaylists();
+      try { await PUT('/api/spotify/playlists/prefs/' + encodeURIComponent(id), { favorite: next.favorite }); } catch (x) { fail(x); }
+      return;
+    }
+    if (d.sphide) {
+      e.stopPropagation();
+      const id = d.sphide, cur = Music.spPrefOf({ key: id });
+      const next = { ...cur, hidden: !cur.hidden };
+      Music.spPlPrefs = { ...Music.spPlPrefs, [id]: next };
+      Music.renderSpPlaylists();
+      try { await PUT('/api/spotify/playlists/prefs/' + encodeURIComponent(id), { hidden: next.hidden }); } catch (x) { fail(x); }
+      return;
+    }
+    if (d.spmove) {
+      e.stopPropagation();
+      const [id, dirS] = d.spmove.split(':'), dir = +dirS;
+      const { visible } = Music.sortSpPlaylists(Music.items);
+      const ids = visible.map(x => x.it.key), i = ids.indexOf(id), j = i + dir;
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      const nextPrefs = { ...Music.spPlPrefs };
+      ids.forEach((pid, idx) => { nextPrefs[pid] = { ...Music.spPrefOf({ key: pid }), sort_order: idx }; });
+      Music.spPlPrefs = nextPrefs; Music.spPlSort = 'manual';
+      Music.renderSpPlaylists();
+      try { await PUT('/api/spotify/playlists/prefs/order', { order: ids, set_manual: true }); } catch (x) { fail(x); }
+      return;
+    }
     if (d.spplay !== undefined) {
+      if (d.spplay && String(d.spplay).startsWith('spotify:playlist:')) POST('/api/spotify/playlists/prefs/played', { uri: d.spplay }).catch(() => {});
       if (d.spplay) return Sp.playUri(d.spplay, 0);
       return Music.spPlayFrom(0);
     }
     if (d.spshuff !== undefined) {
+      if (d.spshuff && String(d.spshuff).startsWith('spotify:playlist:')) POST('/api/spotify/playlists/prefs/played', { uri: d.spshuff }).catch(() => {});
       return Sp.shuffleStart(d.spshuff);
     }
     if (d.nf) { if (d.nf === 'open') NowFull.open(); else if (d.nf === 'close') NowFull.close(); else if (d.nf === 'queue') { NowFull.showQ = !NowFull.showQ; NowFull.renderQ(); } return; }
@@ -1466,6 +1633,8 @@ document.addEventListener('click', async e => {
     switch (d.mm) {
       case 'link': return PlexLink.start();
       case 'plexsrv': return PlexLink.servers();
+      case 'plexlibs': return MusicLibs.open('plex');
+      case 'jflibs': return MusicLibs.open('jellyfin');
       case 'unlink': if (!(await uiConfirm('Unlink Plex? Music will stop working until it is linked again.', { title: 'Unlink Plex', okLabel: 'Unlink', danger: true }))) return; await POST('/api/plex/unlink'); P.a.pause(); P.q = []; P.pos = -1; MiniBar.render(); return PlexLink.card();
       case 'back': Music.stack.pop(); if (Music.source === 'spotify') return Music.stack.length ? Music.spDetail(Music.stack[Music.stack.length - 1], true) : Music.spBrowse(); return Music.stack.length ? Music.showDetail(Music.stack[Music.stack.length - 1]) : Music.browse();
       case 'more': return Music.browse(true);

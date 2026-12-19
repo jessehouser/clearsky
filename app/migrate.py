@@ -58,7 +58,17 @@ def _meal_plan_members(c, existing):
         c.execute('ALTER TABLE meal_plan_new RENAME TO meal_plan')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS meal_plan_day_slot_member ON meal_plan(date, slot, COALESCE(member_id, 0))')
 
-MIGRATIONS = [(1, 'baseline', _baseline), (2, 'setup flag', _setup_flag), (3, 'hash pin', _hash_pin), (4, 'local event color', _local_event_color), (5, 'meal plan members', _meal_plan_members)]
+def _spotify_playlist_prefs(c, existing):
+    """6: per-playlist favorite, hidden, manual sort_order, and last_played_at for Spotify."""
+    c.execute('''CREATE TABLE IF NOT EXISTS spotify_playlist_prefs(
+        playlist_id TEXT PRIMARY KEY,
+        favorite INTEGER DEFAULT 0,
+        hidden INTEGER DEFAULT 0,
+        sort_order INTEGER,
+        last_played_at TEXT DEFAULT ''
+    )''')
+
+MIGRATIONS = [(1, 'baseline', _baseline), (2, 'setup flag', _setup_flag), (3, 'hash pin', _hash_pin), (4, 'local event color', _local_event_color), (5, 'meal plan members', _meal_plan_members), (6, 'spotify playlist prefs', _spotify_playlist_prefs)]
 LATEST = MIGRATIONS[-1][0]
 
 class TooNew(RuntimeError): pass

@@ -76,7 +76,7 @@ def item(m):
 # ---------- linking (Plex PIN flow: the user enters a code at plex.tv/link) ----------
 @router.get('/status')
 async def status():
-    s = cfg(); out = {'linked': bool(s.get('token')), 'account': s.get('account', ''), 'server': s.get('server_name', ''), 'url': s['url']}
+    s = cfg(); out = {'linked': bool(s.get('token')), 'account': s.get('account', ''), 'server': s.get('server_name', ''), 'url': s['url'], 'libraries': list(s.get('libraries') or [])}
     return out
 
 @router.post('/link/start')
@@ -114,31 +114,96 @@ async def unlink():
     s = cfg(); s.pop('token', None); s.pop('account', None); secretbox.delete('plex_token'); _save(s); return {'ok': True}
 
 # ---------- library ----------
+async def _all_sections():
+    mc = await pget('/library/sections')
+    return [{'key': str(d['key']), 'title': d.get('title', ''), 'type': d.get('type', '')} for d in mc.get('Directory', [])]
+
+@router.get('/libraries')
+async def libraries():
+    s = cfg()
+    all_s = await _all_sections()
+    saved = [str(k) for k in (s.get('libraries') or []) if str(k).strip()]
+    if saved:
+        sel = set(saved)
+    else:
+        sel = {x['key'] for x in all_s if x['type'] == 'artist'}
+    out = [{**x, 'selected': x['key'] in sel} for x in all_s]
+    return {'libraries': out, 'selected': [x['key'] for x in out if x['selected']], 'customized': bool(saved)}
+
+@router.put('/libraries')
+async def set_libraries(request: Request):
+    b = await request.json()
+    libs = b.get('libraries')
+    if not isinstance(libs, list):
+        raise HTTPException(400, 'libraries must be a list')
+    clean = [str(k).strip() for k in libs if str(k).strip()]
+    s = cfg()
+    if clean:
+        s['libraries'] = clean
+    else:
+        s.pop('libraries', None)
+    _save(s)
+    return {'ok': True, 'libraries': s.get('libraries') or []}
+
 @router.get('/sections')
 async def sections():
-    mc = await pget('/library/sections')
-    return [{'key': d['key'], 'title': d['title']} for d in mc.get('Directory', []) if d.get('type') == 'artist']
+    s = cfg()
+    all_s = await _all_sections()
+    saved = [str(k) for k in (s.get('libraries') or []) if str(k).strip()]
+    if saved:
+        picked = [x for x in all_s if x['key'] in saved]
+        if picked:
+            return picked
+    return [x for x in all_s if x['type'] == 'artist']
 
 async def _section(section):
     if section: return section
     secs = await sections()
-    if not secs: raise HTTPException(404, 'No music library found on the Plex server.')
+    if not secs: raise HTTPException(404, 'No library found on the Plex server.')
     return secs[0]['key']
 
 @router.get('/artists')
 async def artists(section: str = '', start: int = 0, size: int = 120):
-    sec = await _section(section)
-    mc = await pget(f'/library/sections/{sec}/all', {'type': 8, 'sort': 'titleSort'}, start, size)
-    return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': sec}
+    if section:
+        mc = await pget(f'/library/sections/{section}/all', {'type': 8, 'sort': 'titleSort'}, start, size)
+        return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': section}
+    secs = await sections()
+    if not secs: raise HTTPException(404, 'No library found on the Plex server.')
+    if len(secs) == 1:
+        sec = secs[0]
+        params = {'type': 8, 'sort': 'titleSort'} if sec.get('type') == 'artist' else {'sort': 'titleSort'}
+        mc = await pget(f"/library/sections/{sec['key']}/all", params, start, size)
+        return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': sec['key']}
+    all_items, total = [], 0
+    for sec in secs:
+        params = {'type': 8, 'sort': 'titleSort'} if sec.get('type') == 'artist' else {'sort': 'titleSort'}
+        mc = await pget(f"/library/sections/{sec['key']}/all", params, 0, size)
+        all_items.extend(item(m) for m in mc.get('Metadata', []))
+        total += mc.get('totalSize', mc.get('size', 0))
+    return {'items': all_items[start:start + size], 'total': total, 'section': secs[0]['key']}
 
 @router.get('/albums')
 async def albums(section: str = '', start: int = 0, size: int = 120, sort: str = 'artist.titleSort,year,titleSort'):
     # default: album artist (Plex titleSort: case-insensitive, ignores leading The/A), then year oldest-first, then album title; sorted by Plex so paging stays correct
-    sec = await _section(section)
     allowed = ('artist.titleSort,year,titleSort', 'artist.titleSort,album.titleSort', 'titleSort', 'addedAt:desc', 'year:desc', 'artist.titleSort')
     sort = sort if sort in allowed else 'artist.titleSort,year,titleSort'
-    mc = await pget(f'/library/sections/{sec}/all', {'type': 9, 'sort': sort}, start, size)
-    return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': sec}
+    if section:
+        mc = await pget(f'/library/sections/{section}/all', {'type': 9, 'sort': sort}, start, size)
+        return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': section}
+    secs = await sections()
+    if not secs: raise HTTPException(404, 'No library found on the Plex server.')
+    if len(secs) == 1:
+        sec = secs[0]
+        params = {'type': 9, 'sort': sort} if sec.get('type') == 'artist' else {'sort': 'titleSort'}
+        mc = await pget(f"/library/sections/{sec['key']}/all", params, start, size)
+        return {'items': [item(m) for m in mc.get('Metadata', [])], 'total': mc.get('totalSize', mc.get('size', 0)), 'section': sec['key']}
+    all_items, total = [], 0
+    for sec in secs:
+        params = {'type': 9, 'sort': sort} if sec.get('type') == 'artist' else {'sort': 'titleSort'}
+        mc = await pget(f"/library/sections/{sec['key']}/all", params, 0, size)
+        all_items.extend(item(m) for m in mc.get('Metadata', []))
+        total += mc.get('totalSize', mc.get('size', 0))
+    return {'items': all_items[start:start + size], 'total': total, 'section': secs[0]['key']}
 
 @router.get('/children/{key}')
 async def children(key: int):
