@@ -45,7 +45,7 @@ def healthz():
 
 # ---------------- settings ----------------
 PUBLIC_KEYS = ['chore_celebration', 'weather', 'clock24', 'week_start', 'day_start_hour', 'day_end_hour', 'night', 'idle_return_min', 'osk', 'theme_anim',
-               'cameras', 'camera_layout', 'camera_mode', 'ui_theme', 'tabs']
+               'cameras', 'camera_layout', 'camera_mode', 'ui_theme', 'tabs', 'meal_slots']
 UI_THEMES = ('glass', 'flat', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
 
 @app.get('/api/settings')
@@ -65,6 +65,7 @@ def get_settings():
     out['frigate'] = frigate.configured()
     out['frigate_cfg'] = frigate.status()
     out['tabs'] = tabs.state(db)
+    out['meal_slots'] = _clean_meal_slots(out.get('meal_slots'), strict=False)
     out['spotify'] = spotify.status()
     return out
 
@@ -107,6 +108,7 @@ async def put_settings(req: Request, x_hub_pin: str = Header('')):
         if k == 'tabs':
             try: v = b[k] = tabs.clean(v, strict=True)
             except ValueError as e: raise HTTPException(400, str(e))
+        if k == 'meal_slots': v = b[k] = _clean_meal_slots(v, strict=True)
         if k == 'cameras':
             logins = _cam_logins(v)
             try: v = b[k] = camcfg.clean_list(v, strict=True)
@@ -840,21 +842,58 @@ async def import_recipe(req: Request):
 # ---------------- meals ----------------
 SLOTS = ['breakfast', 'lunch', 'dinner', 'snack']
 
+def _clean_meal_slots(v, strict=False):
+    if not isinstance(v, list):
+        if strict: raise HTTPException(400, 'meal_slots must be a list')
+        return list(SLOTS)
+    bad = [x for x in v if x not in SLOTS]
+    if bad and strict: raise HTTPException(400, f'Unknown meal slot: {bad[0]}')
+    out = [s for s in SLOTS if s in v]
+    if not out:
+        if strict: raise HTTPException(400, 'At least one meal slot must stay enabled')
+        return list(SLOTS)
+    return out
+
+@app.get('/api/meals/slots')
+def get_meal_slots():
+    return {'slots': _clean_meal_slots(db.get_setting('meal_slots'), strict=False), 'all': SLOTS}
+
+@app.put('/api/meals/slots')
+async def put_meal_slots(req: Request):
+    b = await req.json()
+    slots = _clean_meal_slots(b.get('slots') if isinstance(b, dict) else b, strict=True)
+    db.set_setting('meal_slots', slots)
+    return {'ok': True, 'slots': slots}
+
 @app.get('/api/meals')
 def meals(start: str, days: int = 7):
     s = dt.date.fromisoformat(start); e = s + dt.timedelta(days=days)
-    rows = db.q('SELECT m.*, r.title AS recipe_title, r.photo AS recipe_photo FROM meal_plan m LEFT JOIN recipes r ON r.id=m.recipe_id WHERE date>=? AND date<?', (s.isoformat(), e.isoformat()))
+    rows = db.q(
+        'SELECT m.*, r.title AS recipe_title, r.photo AS recipe_photo FROM meal_plan m LEFT JOIN recipes r ON r.id=m.recipe_id WHERE date>=? AND date<? ORDER BY date, slot, (m.member_id IS NOT NULL), m.member_id, m.id',
+        (s.isoformat(), e.isoformat()),
+    )
     return rows
 
 @app.put('/api/meals')
 async def set_meal(req: Request):
     b = await req.json()
     if b.get('slot') not in SLOTS: raise HTTPException(400, 'bad slot')
-    if not b.get('recipe_id') and not b.get('text'):
-        db.x('DELETE FROM meal_plan WHERE date=? AND slot=?', (b['date'], b['slot']))
+    raw_mid = b.get('member_id')
+    if raw_mid in (None, ''):
+        mid = None
     else:
-        db.x('INSERT INTO meal_plan(date,slot,recipe_id,text) VALUES(?,?,?,?) ON CONFLICT(date,slot) DO UPDATE SET recipe_id=excluded.recipe_id, text=excluded.text',
-             (b['date'], b['slot'], b.get('recipe_id'), b.get('text', '')))
+        try: mid = int(raw_mid)
+        except (TypeError, ValueError): raise HTTPException(400, 'bad member_id')
+        if not db.q1('SELECT id FROM members WHERE id=?', (mid,)): raise HTTPException(400, 'unknown member_id')
+    txt = str(b.get('text') or '').strip()
+    rid = b.get('recipe_id')
+    if not rid and not txt:
+        if mid is None: db.x('DELETE FROM meal_plan WHERE date=? AND slot=? AND member_id IS NULL', (b['date'], b['slot']))
+        else: db.x('DELETE FROM meal_plan WHERE date=? AND slot=? AND member_id=?', (b['date'], b['slot'], mid))
+    else:
+        ex = db.q1('SELECT id FROM meal_plan WHERE date=? AND slot=? AND member_id IS NULL', (b['date'], b['slot'])) if mid is None else db.q1('SELECT id FROM meal_plan WHERE date=? AND slot=? AND member_id=?', (b['date'], b['slot'], mid))
+        if ex: db.x('UPDATE meal_plan SET recipe_id=?, text=? WHERE id=?', (rid, txt, ex['id']))
+        else: db.x('INSERT INTO meal_plan(date,slot,member_id,recipe_id,text) VALUES(?,?,?,?,?)', (b['date'], b['slot'], mid, rid, txt))
     return {'ok': True}
 
 @app.get('/api/prep')
@@ -910,7 +949,9 @@ async def grocery_from_plan(req: Request):
     b = await req.json(); s = dt.date.fromisoformat(b['start']); e = s + dt.timedelta(days=int(b.get('days', 7)))
     have = {r['text'].lower() for r in db.q('SELECT text FROM grocery WHERE done=0')}
     added = 0
-    rids = [r['recipe_id'] for r in db.q('SELECT recipe_id FROM meal_plan WHERE recipe_id IS NOT NULL AND date>=? AND date<?', (s.isoformat(), e.isoformat()))]
+    active = _clean_meal_slots(db.get_setting('meal_slots'), strict=False)
+    ph = ','.join('?' * len(active))
+    rids = [r['recipe_id'] for r in db.q(f'SELECT recipe_id FROM meal_plan WHERE recipe_id IS NOT NULL AND date>=? AND date<? AND slot IN ({ph})', (s.isoformat(), e.isoformat(), *active))]
     for rid in dict.fromkeys(rids):
         r = recipe(rid)
         for ing in r['ingredients']:

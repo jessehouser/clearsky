@@ -163,6 +163,9 @@ def _wipe_and_load(data):
             except ValueError: continue
         if k == 'camera_layout': v = camcfg.clean_layout(v)
         if k == 'tabs': v = tabs.clean(v)
+        if k == 'meal_slots':
+            sl = ['breakfast', 'lunch', 'dinner', 'snack']
+            v = [s for s in sl if isinstance(v, list) and s in v] or sl
         if k == 'ical_feeds': _legacy_feeds = v; continue   # pre-v=57 backup: becomes ICS connections below
         if k == 'cal_connections': v = [x for x in (calconn.clean_one(c, strict=False) for c in (v if isinstance(v, list) else [])) if x]
         db.set_setting(k, v)

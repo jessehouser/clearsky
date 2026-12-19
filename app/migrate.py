@@ -45,7 +45,20 @@ def _local_event_color(c, existing):
     if 'color' not in cols:
         c.execute("ALTER TABLE events ADD COLUMN color TEXT DEFAULT ''")
 
-MIGRATIONS = [(1, 'baseline', _baseline), (2, 'setup flag', _setup_flag), (3, 'hash pin', _hash_pin), (4, 'local event color', _local_event_color)]
+def _meal_plan_members(c, existing):
+    """5: allow per-person meals in meal_plan (member_id NULL = Everyone) alongside shared meals."""
+    cols = [r['name'] for r in c.execute('PRAGMA table_info(meal_plan)').fetchall()]
+    if 'member_id' not in cols:
+        c.execute('''CREATE TABLE meal_plan_new(
+            id INTEGER PRIMARY KEY, date TEXT NOT NULL, slot TEXT NOT NULL,
+            member_id INTEGER, recipe_id INTEGER, text TEXT DEFAULT ''
+        )''')
+        c.execute('INSERT INTO meal_plan_new(id, date, slot, member_id, recipe_id, text) SELECT id, date, slot, NULL, recipe_id, text FROM meal_plan')
+        c.execute('DROP TABLE meal_plan')
+        c.execute('ALTER TABLE meal_plan_new RENAME TO meal_plan')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS meal_plan_day_slot_member ON meal_plan(date, slot, COALESCE(member_id, 0))')
+
+MIGRATIONS = [(1, 'baseline', _baseline), (2, 'setup flag', _setup_flag), (3, 'hash pin', _hash_pin), (4, 'local event color', _local_event_color), (5, 'meal plan members', _meal_plan_members)]
 LATEST = MIGRATIONS[-1][0]
 
 class TooNew(RuntimeError): pass

@@ -150,6 +150,13 @@ main{position:fixed;left:calc(var(--rail) + 2.25rem);right:1.25rem;top:6.875rem;
 .meal.photo::before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,rgba(0,0,0,.65))}
 .meal span{position:relative}
 .meal .add{opacity:.35;font-size:1.875rem;text-align:center;margin:auto}
+.meal.multi{justify-content:flex-start;padding:.375rem .5rem}
+.meal-items{display:flex;flex-direction:column;gap:.25rem;width:100%;min-width:0}
+.meal-item{display:flex;align-items:center;gap:.3125rem;min-width:0;font-size:.8125rem;line-height:1.25}
+.meal-item .dot{width:.5rem;height:.5rem;flex:none}
+.meal-who{flex:none;color:var(--muted);font-weight:600;max-width:4.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meal-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mWho .fchip.hasmeal::after{content:"·";margin-left:.25rem;color:var(--accent);font-weight:900}
 .recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(15.625rem,1fr));gap:.875rem}
 .rcard{border-radius:1.375rem;overflow:hidden;background:rgba(var(--ink),.07);border:1px solid var(--stroke2);cursor:pointer;display:flex;flex-direction:column}
 .rcard .img{height:9.375rem;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 35%,transparent),color-mix(in srgb,var(--blob3) 30%,transparent));background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;font-size:3rem}

@@ -767,41 +767,86 @@ const Meals = {
       <div class="grow"></div>
       ${Meals.sub === 'plan' ? `<button class="btn icon" data-action="mprev">${I.left}</button><div class="chip" style="font-size:1.0625rem;padding:.625rem 1rem">${MON[ws.getMonth()].slice(0, 3)} ${ws.getDate()} – ${MON[we.getMonth()].slice(0, 3)} ${we.getDate()}</div><button class="btn icon" data-action="mnext">${I.right}</button>` : ''}
       ${Meals.sub === 'recipes' ? `<button class="btn" data-action="importrecipe">Import from link</button><button class="btn primary" data-action="newrecipe">${I.plus} Recipe</button>` : ''}
-      ${Meals.sub === 'plan' ? `<button class="btn" data-action="plangrocery">🛒 Week to groceries</button>` : ''}
+      ${Meals.sub === 'plan' ? `<button class="btn" data-action="mealslots">Slots</button><button class="btn" data-action="plangrocery">🛒 Week to groceries</button>` : ''}
       </div><div class="panel glass" id="mealBody"><div class="empty">Loading…</div></div></section>`;
     ({ plan: Meals.plan, recipes: Meals.recipeList, grocery: Meals.grocery, timers: () => { Timers.panel(); return Promise.resolve(); } })[Meals.sub]().catch(fail);
+  },
+  activeSlots() {
+    const cfg = S.settings && Array.isArray(S.settings.meal_slots) ? S.settings.meal_slots : SLOTS;
+    const out = SLOTS.filter(s => cfg.includes(s));
+    return out.length ? out : SLOTS;
+  },
+  slotSettings() {
+    let sel = new Set(Meals.activeSlots());
+    const m = modal(`<h2>Meal slots</h2><div class="mbody"><p class="muted" style="margin-top:0">Choose which meal slots appear on the Meal plan. Hiding a slot keeps any saved meals so turning it back on restores them.</p>
+      <div class="pick" id="msPick">${SLOTS.map(s => `<button type="button" class="fchip ${sel.has(s) ? 'on' : ''}" data-ms="${s}" style="text-transform:capitalize">${s}</button>`).join('')}</div></div>
+      <div class="mfoot"><div class="grow"></div><button class="btn primary" data-close>Done</button></div>`);
+    $$('#msPick [data-ms]', m).forEach(b => b.onclick = async () => {
+      const s = b.dataset.ms;
+      if (sel.has(s) && sel.size <= 1) return toast('Keep at least one meal slot on');
+      if (sel.has(s)) sel.delete(s); else sel.add(s);
+      const next = SLOTS.filter(x => sel.has(x));
+      try {
+        const r = await PUT('/api/meals/slots', { slots: next });
+        if (S.settings) S.settings.meal_slots = r.slots;
+        sel = new Set(r.slots);
+        $$('#msPick [data-ms]', m).forEach(x => x.classList.toggle('on', sel.has(x.dataset.ms)));
+        if (S.tab === 'meals' && Meals.sub === 'plan') Meals.plan();
+      } catch (x) { fail(x); }
+    });
   },
   async loadRecipes() { Meals.recipes = await GET('/api/recipes'); return Meals.recipes; },
   async plan() {
     const ws = Meals.week; const rows = await GET(`/api/meals?start=${ymd(ws)}`); const today = ymd(new Date());
-    const get = (d, s) => rows.find(r => r.date === d && r.slot === s);
-    let html = `<div class="plan scroll" style="grid-template-rows:auto repeat(4,minmax(6.875rem,1fr))"><div></div>`;
+    const active = Meals.activeSlots();
+    const getAll = (d, s) => rows.filter(r => r.date === d && r.slot === s);
+    let html = `<div class="plan scroll" style="grid-template-rows:auto repeat(${active.length},minmax(6.875rem,1fr))"><div></div>`;
     for (let i = 0; i < 7; i++) { const d = addDays(ws, i); html += `<div class="hd ${ymd(d) === today ? 'today' : ''}">${DOW[d.getDay()]}<span>${MON[d.getMonth()].slice(0, 3)} ${d.getDate()}</span></div>`; }
-    for (const s of SLOTS) {
+    for (const s of active) {
       html += `<div class="sl">${s}</div>`;
       for (let i = 0; i < 7; i++) {
-        const d = ymd(addDays(ws, i)), r = get(d, s);
-        const label = r ? (r.recipe_title || r.text) : '';
-        html += `<div class="meal ${r ? 'filled' : ''} ${r && r.recipe_photo ? 'photo' : ''}" data-meal="${d}|${s}" ${r && r.recipe_photo ? `style="background-image:url('${esc(r.recipe_photo)}')"` : ''}>${r ? `<span>${r.recipe_id ? '📖 ' : ''}${esc(label)}</span>` : '<div class="add">+</div>'}</div>`;
+        const d = ymd(addDays(ws, i)), list = getAll(d, s);
+        if (!list.length) { html += `<div class="meal" data-meal="${d}|${s}"><div class="add">+</div></div>`; continue; }
+        if (list.length === 1 && !list[0].member_id) {
+          const r = list[0], label = r.recipe_title || r.text;
+          html += `<div class="meal filled ${r.recipe_photo ? 'photo' : ''}" data-meal="${d}|${s}" ${r.recipe_photo ? `style="background-image:url('${esc(r.recipe_photo)}')"` : ''}><span>${r.recipe_id ? '📖 ' : ''}${esc(label)}</span></div>`;
+        } else {
+          const items = list.map(r => { const mm = r.member_id ? memberById(r.member_id) : null; const lbl = r.recipe_title || r.text; const tag = mm ? `<span class="dot" style="background:${esc(mm.color)}" title="${esc(mm.name)}"></span><b class="meal-who">${esc(mm.name)}</b>` : `<span class="dot" style="background:var(--accent)" title="Everyone"></span><b class="meal-who">All</b>`; return `<div class="meal-item">${tag}<span class="meal-lbl">${r.recipe_id ? '📖 ' : ''}${esc(lbl)}</span></div>`; }).join('');
+          html += `<div class="meal filled multi" data-meal="${d}|${s}"><div class="meal-items">${items}</div></div>`;
+        }
       }
     }
     if ($('#mealBody')) $('#mealBody').innerHTML = html + '</div>'; Meals.rows = rows;
   },
   async pickMeal(date, slot) {
-    const cur = Meals.rows.find(r => r.date === date && r.slot === slot);
+    const forSlot = () => Meals.rows.filter(r => r.date === date && r.slot === slot);
+    const findCur = mid => forSlot().find(r => (r.member_id ?? null) === mid);
+    let mid = null;
     const recipes = await Meals.loadRecipes();
     const m = modal(`<h2>${parseYmd(date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} · <span style="text-transform:capitalize">${slot}</span></h2><div class="mbody">
-      <div class="field"><label>Quick entry (no recipe)</label><div class="row"><input class="inp" id="mText" value="${esc(cur && !cur.recipe_id ? cur.text : '')}" placeholder="e.g. Leftovers, Pizza night"><button class="btn primary" style="flex:none" id="mTextSave">Set</button></div></div>
+      ${S.members.length ? `<div class="field"><label>For</label><div class="pick" id="mWho"><button type="button" class="fchip on" data-m="">Everyone</button>${S.members.map(mm => `<button type="button" class="fchip" data-m="${mm.id}"><span class="dot" style="background:${esc(mm.color)}"></span>${esc(mm.name)}</button>`).join('')}</div><div class="muted" id="mCurSum" style="font-size:.875rem;margin-top:.375rem"></div></div>` : ''}
+      <div class="field"><label>Quick entry (no recipe)</label><div class="row"><input class="inp" id="mText" value="" placeholder="e.g. Leftovers, Pizza night"><button class="btn primary" style="flex:none" id="mTextSave">Set</button></div></div>
       <div class="field"><label>Or pick a recipe</label><input class="inp" id="mQ" placeholder="Search recipes"></div>
       <div class="recipes" id="mList"></div></div>
-      <div class="mfoot">${cur ? '<button class="btn danger" id="mClear">Clear</button>' : ''}<div class="grow"></div><button class="btn" data-close>Close</button></div>`, { wide: true });
+      <div class="mfoot"><button class="btn danger hidden" id="mClear">Clear</button><div class="grow"></div><button class="btn" data-close>Close</button></div>`, { wide: true });
+    const syncTarget = () => {
+      const cur = findCur(mid);
+      $('#mText', m).value = cur && !cur.recipe_id ? cur.text : '';
+      const clr = $('#mClear', m); clr.classList.toggle('hidden', !cur);
+      if (cur) { const mm = mid ? memberById(mid) : null; clr.textContent = mm ? `Clear for ${mm.name}` : 'Clear'; }
+      $$('#mWho [data-m]', m).forEach(b => { const id = b.dataset.m ? +b.dataset.m : null; b.classList.toggle('on', id === mid); b.classList.toggle('hasmeal', !!findCur(id)); });
+      const sum = $('#mCurSum', m);
+      if (sum) { const list = forSlot(); sum.textContent = list.length ? 'Planned: ' + list.map(r => `${r.member_id ? (memberById(r.member_id)?.name || 'Member') : 'Everyone'}: ${r.recipe_title || r.text}`).join(' · ') : ''; }
+    };
+    $$('#mWho [data-m]', m).forEach(b => b.onclick = () => { mid = b.dataset.m ? +b.dataset.m : null; syncTarget(); });
+    syncTarget();
     const draw = () => { const q = $('#mQ', m).value.toLowerCase(); $('#mList', m).innerHTML = recipes.filter(r => !q || (r.title + r.tags.join(' ')).toLowerCase().includes(q)).map(Meals.card).join('') || '<div class="empty">No recipes yet — add some in the Recipes tab.</div>'; };
     $('#mQ', m).oninput = draw; draw();
-    const save = async b => { try { await PUT('/api/meals', { date, slot, ...b }); m.close(); Meals.plan(); } catch (x) { fail(x); } };
+    const save = async (b, closeAfter = true) => { try { await PUT('/api/meals', { date, slot, member_id: mid, ...b }); await Meals.plan(); if (closeAfter) m.close(); else syncTarget(); } catch (x) { fail(x); } };
     $('#mList', m).onclick = e => { const c = e.target.closest('[data-recipe]'); if (c) save({ recipe_id: +c.dataset.recipe }); };
     $('#mTextSave', m).onclick = () => save({ text: $('#mText', m).value.trim() });
     $('#mText', m).setAttribute('data-ownenter', ''); $('#mText', m).addEventListener('keydown', e => { if (e.key === 'Enter') $('#mTextSave', m).click(); });
-    if (cur) $('#mClear', m).onclick = () => save({});
+    $('#mClear', m).onclick = () => save({}, false);
   },
   card: r => `<div class="rcard" data-recipe="${r.id}"><div class="img" ${r.photo ? `style="background-image:url('${esc(r.photo)}')"` : ''}>${r.photo ? '' : '🍲'}</div><div class="info"><h3>${r.favorite ? '⭐ ' : ''}${esc(r.title)}</h3><div class="muted" style="font-size:.875rem">${[r.prep_min || r.cook_min ? `⏱ ${(r.prep_min || 0) + (r.cook_min || 0)} min` : '', r.servings ? `🍽 ${esc(r.servings)}` : ''].filter(Boolean).join(' · ')}</div><div style="margin-top:.375rem;display:flex;gap:.25rem;flex-wrap:wrap">${r.tags.slice(0, 3).map(t => `<span class="chip" style="font-size:.75rem">${esc(t)}</span>`).join('')}</div></div></div>`,
   async recipeList() {
@@ -1338,7 +1383,8 @@ const Settings = {
         <div class="field"><label>On-screen keyboard <span class="muted">(this device only)</span></label><div class="seg" id="oskPref">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button type="button" data-op="${v}" class="${oskPref() === v ? 'on' : ''}">${l}</button>`).join('')}</div><p class="faint" style="margin:.375rem 0 0">On: the hub keyboard opens for text fields and the device's own keyboard stays closed. Off: no hub keyboard; the device's own keyboard is used.</p></div>
         <div class="field"><label>UI scale <span class="muted">(this device only)</span></label><div class="seg" id="scalePref">${UiScale.OPTS.map(([v, l]) => `<button type="button" data-us="${v}" class="${UiScale.get() === v ? 'on' : ''}">${l}</button>`).join('')}</div><p class="faint" style="margin:.375rem 0 0">Auto scales the whole screen to fit. A preset makes everything bigger or smaller than Auto.</p></div>
         <div class="row"><div class="field"><label>Week/day view from (hour)</label><input class="inp nokb" type="number" min="0" max="12" id="dsh" value="${s.day_start_hour}"></div><div class="field"><label>to (hour)</label><input class="inp nokb" type="number" min="13" max="24" id="deh" value="${s.day_end_hour}"></div></div>
-        <div class="field"><label>Return to calendar after idle (minutes, 0 = never)</label><input class="inp nokb" type="number" min="0" id="idle" value="${s.idle_return_min}"></div></div>
+        <div class="field"><label>Return to calendar after idle (minutes, 0 = never)</label><input class="inp nokb" type="number" min="0" id="idle" value="${s.idle_return_min}"></div>
+        <div class="field"><label>Meal slots</label><div class="pick" id="setMealSlots">${SLOTS.map(sl => `<button type="button" class="fchip ${Meals.activeSlots().includes(sl) ? 'on' : ''}" data-sms="${sl}" style="text-transform:capitalize">${sl}</button>`).join('')}</div></div></div>
       <div class="card" id="tabsCard"></div>
       <div class="card" id="nightCard"><h3>Night mode</h3>
         <div class="field"><div class="seg" id="nEn"><button data-v="1" class="${s.night.enabled ? 'on' : ''}">Auto-dim on</button><button data-v="0" class="${!s.night.enabled ? 'on' : ''}">Off</button></div></div>
@@ -1383,6 +1429,7 @@ const Settings = {
     $$('#wxU button').forEach(b => b.onclick = async () => { $$('#wxU button').forEach(x => x.classList.toggle('on', x === b)); await save({ weather: { ...S.settings.weather, units: b.dataset.u } }); loadWeather(); });
     const pickSeg = (sel, conv) => { $$(sel + ' button').forEach(b => b.onclick = () => $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b))); return () => conv($(sel + ' .on')?.dataset.v); };
     const nEn = pickSeg('#nEn', v => v === '1'), nL = pickSeg('#nL', Number);
+    $$('#setMealSlots [data-sms]').forEach(b => b.onclick = async () => { const cur = new Set(Meals.activeSlots()); const sl = b.dataset.sms; if (cur.has(sl) && cur.size <= 1) return toast('Keep at least one meal slot on'); if (cur.has(sl)) cur.delete(sl); else cur.add(sl); try { const r = await PUT('/api/meals/slots', { slots: SLOTS.filter(x => cur.has(x)) }); S.settings.meal_slots = r.slots; $$('#setMealSlots [data-sms]').forEach(x => x.classList.toggle('on', r.slots.includes(x.dataset.sms))); toast('Meal slots updated'); } catch (x) { fail(x); } });
     $('#nSave').onclick = () => save({ day_start_hour: +$('#dsh').value, day_end_hour: +$('#deh').value, idle_return_min: +$('#idle').value, night: { enabled: nEn(), start: $('#nS').value, end: $('#nE').value, level: nL() || .75 } });
     $('#camEdit').onclick = () => Cams.edit();
     TabsCard.mount($('#tabsCard'));
@@ -1446,6 +1493,7 @@ document.addEventListener('click', async e => {
       case 'mnext': Meals.week = addDays(Meals.week, 7); return Meals.render();
       case 'newrecipe': return Meals.editRecipe(null);
       case 'importrecipe': return Meals.importRecipe();
+      case 'mealslots': return Meals.slotSettings();
       case 'plangrocery': { const r = await POST('/api/grocery/from-plan', { start: ymd(Meals.week), days: 7 }); toast(r.recipes ? `Added ${r.added} items from ${r.recipes} planned recipes` : 'No recipes planned this week'); if (Meals.sub === 'grocery') Meals.grocery(); return; }
       case 'addmember': return Settings.editMember(null);
       case 'wxdetail': return weatherDetail();

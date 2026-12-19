@@ -18,8 +18,7 @@ CREATE TABLE IF NOT EXISTS chore_log_share(log_id INTEGER NOT NULL, member_id IN
 CREATE TABLE IF NOT EXISTS recipes(id INTEGER PRIMARY KEY, title TEXT NOT NULL, servings TEXT DEFAULT '', prep_min INTEGER, cook_min INTEGER,
   tags TEXT DEFAULT '[]', ingredients TEXT DEFAULT '[]', steps TEXT DEFAULT '[]', notes TEXT DEFAULT '', source_url TEXT DEFAULT '',
   photo TEXT DEFAULT '', favorite INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP, updated TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS meal_plan(id INTEGER PRIMARY KEY, date TEXT NOT NULL, slot TEXT NOT NULL, recipe_id INTEGER, text TEXT DEFAULT '',
-  UNIQUE(date, slot));
+CREATE TABLE IF NOT EXISTS meal_plan(id INTEGER PRIMARY KEY, date TEXT NOT NULL, slot TEXT NOT NULL, member_id INTEGER, recipe_id INTEGER, text TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS prep_tasks(id INTEGER PRIMARY KEY, week_start TEXT NOT NULL, text TEXT NOT NULL, done INTEGER DEFAULT 0,
   member_id INTEGER, sort INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS prep_notes(week_start TEXT PRIMARY KEY, text TEXT DEFAULT '');
@@ -48,6 +47,7 @@ DEFAULT_SETTINGS = {
     'camera_mode': 'live',  # live (MSE) or snapshot; per-camera override in cameras[].live
     'camera_layout': {'preset': 'auto', 'big': ''},  # v=42, see camcfg.py
     'local_calendar_color': '#7c9cff',
+    'meal_slots': ['breakfast', 'lunch', 'dinner', 'snack'],
 }
 
 def connect():
