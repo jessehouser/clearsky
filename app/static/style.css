@@ -184,6 +184,8 @@ textarea.notes{width:100%;min-height:10rem;border-radius:1rem;background:rgba(va
 .camfull .cam{flex:1;border-radius:0;border:0}
 .camfull .close{position:absolute;right:1.5rem;top:1.5rem;z-index:2}
 /* forms / modal */
+.modal-bg.uidlg{z-index:10000}
+body.osk-open #osk{z-index:10001}
 .modal-bg{position:fixed;inset:0;z-index:50;background:rgba(5,8,25,.45);backdrop-filter:blur(.375rem);-webkit-backdrop-filter:blur(.375rem);display:flex;align-items:center;justify-content:center;animation:fade .18s}
 .modal{width:min(61.25rem,92vw);max-height:88vh;display:flex;flex-direction:column;padding:1.625rem 1.75rem;animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
 .modal.wide{width:min(87.5rem,94vw)}
@@ -1262,7 +1264,7 @@ html[data-uiscale] .nowfull .nf-row2 > .btn{flex:0 1 auto;min-width:0}
 .habar h3{margin:0}
 #haCard{min-width:0}
 /* v=63 first-run setup wizard */
-body.setupmode>*:not(.bg):not(.wxl):not(#setupRoot):not(#osk):not(#toast):not(#modalRoot):not(script){visibility:hidden}
+body.setupmode>*:not(.bg):not(.wxl):not(#setupRoot):not(#osk):not(#toast):not(#modalRoot):not(.uidlg):not(script){visibility:hidden}
 .setup{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:max(1rem,env(safe-area-inset-top)) 1rem;overflow:auto}
 .setupcard{width:min(40rem,100%);max-height:100%;overflow:auto;padding:1.5rem 1.5rem 1.25rem;display:flex;flex-direction:column;gap:.5rem}
 .setupcard h2{margin:.25rem 0 .5rem;font-size:1.75rem}

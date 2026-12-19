@@ -98,11 +98,23 @@ def test_zero_native_dialogs_and_static_invariants():
     assert "if (mode !== 'full') return;" in rewards_js
 
     index_html = (ROOT / 'app/static/index.html').read_text(encoding='utf-8')
-    assert '?v=73' in index_html and '?v=72' not in index_html
+    assert '?v=74' in index_html and '?v=73' not in index_html
+
+
+def test_dialog_layer_above_setup_and_modals():
+    app_js = (ROOT / 'app/static/app.js').read_text(encoding='utf-8')
+    css = (ROOT / 'app/static/style.css').read_text(encoding='utf-8')
+    assert "const root = dialog ? document.body : $('#modalRoot');" in app_js
+    assert app_js.count('{ dialog: true,') == 3  # uiConfirm, uiAlert, uiPrompt
+    z = lambda sel: int(re.search(re.escape(sel) + r'\{[^}]*z-index:(\d+)', css).group(1))
+    dlg = int(re.search(r'\.modal-bg\.uidlg\{z-index:(\d+)\}', css).group(1))
+    assert dlg > z('.setup') and dlg > z('.modal-bg') and dlg > z('.osk') and dlg > z('.dim') and dlg > z('.tmalarm')
+    assert "not(#modalRoot):not(.uidlg)" in css  # visible while body.setupmode hides other siblings
 
 
 if __name__ == '__main__':
     test_fresh_install_tokenless_flow_and_lock()
     test_pin_enforced_during_wizard_once_set()
     test_zero_native_dialogs_and_static_invariants()
+    test_dialog_layer_above_setup_and_modals()
     print('ALL SETUP WIZARD & DIALOG TESTS PASSED')

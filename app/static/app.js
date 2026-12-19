@@ -114,11 +114,21 @@ const memberById = id => S.members.find(m => m.id === id);
 const avatar = (m, size = 44) => m ? `<span class="avatar" style="background:${esc(m.color)};width:${size / 16}rem;height:${size / 16}rem;font-size:${size * .5 / 16}rem">${esc(m.emoji || m.name[0])}</span>` : `<span class="avatar" style="background:rgba(var(--ink),.15);width:${size / 16}rem;height:${size / 16}rem;font-size:${size * .45 / 16}rem">?</span>`;
 
 /* ---------- modal ---------- */
-function modal(html, { wide = false, onClose } = {}) {
-  const root = $('#modalRoot'); const bg = document.createElement('div'); bg.className = 'modal-bg';
+function modal(html, { wide = false, onClose, dialog = false } = {}) {
+  // v=74: ui* dialogs mount on <body> in .uidlg (z-index 10000) so they sit above #setupRoot (appended after #modalRoot, same z-index 50) and regular modals
+  const root = dialog ? document.body : $('#modalRoot'); const bg = document.createElement('div'); bg.className = dialog ? 'modal-bg uidlg' : 'modal-bg';
+  const prevFocus = dialog ? document.activeElement : null;
+  const oskWas = dialog && OSK.target && !OSK.el.classList.contains('hidden') ? OSK.target : null;
   bg.innerHTML = `<div class="modal glass ${wide ? 'wide' : ''}">${html}</div>`;
   root.appendChild(bg);
-  const close = () => { bg.remove(); hideOsk(); onClose && onClose(); };
+  const close = () => { bg.remove();
+    if (!dialog) hideOsk();
+    else { // keep the underlying modal/keyboard state intact
+      if (oskWas && oskWas.isConnected) { if (oskEnabled()) showOsk(oskWas); else oskWas.focus({ preventScroll: true }); }
+      else if (OSK.target && !OSK.target.isConnected) hideOsk();
+      if (prevFocus && prevFocus !== oskWas && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true });
+    }
+    onClose && onClose(); };
   bg.addEventListener('pointerdown', e => { if (e.target === bg) bg._down = true; });
   bg.addEventListener('click', e => { if (e.target === bg && bg._down) close(); bg._down = false; });
   $$('[data-close]', bg).forEach(b => b.onclick = close);
@@ -134,7 +144,7 @@ function uiConfirm(message, { title = 'Confirm', okLabel = 'Confirm', cancelLabe
     const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(); } };
     const m = modal(`<div role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2><div class="mbody"><p>${esc(message)}</p></div>
       <div class="mfoot"><div class="grow"></div><button type="button" class="btn" data-close>${esc(cancelLabel)}</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" id="uiDlgOk">${esc(okLabel)}</button></div></div>`,
-      { onClose: () => finish(false) });
+      { dialog: true, onClose: () => finish(false) });
     document.addEventListener('keydown', onKey, true);
     $('#uiDlgOk', m).onclick = () => { finish(true); m.close(); };
     setTimeout(() => ($('#uiDlgOk', m) || m).focus?.(), 0);
@@ -147,7 +157,7 @@ function uiAlert(message, { title = 'Notice', okLabel = 'OK' } = {}) {
     const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); m.close(); } };
     const m = modal(`<div role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2><div class="mbody"><p>${esc(message)}</p></div>
       <div class="mfoot"><div class="grow"></div><button type="button" class="btn primary" id="uiDlgOk">${esc(okLabel)}</button></div></div>`,
-      { onClose: finish });
+      { dialog: true, onClose: finish });
     document.addEventListener('keydown', onKey, true);
     $('#uiDlgOk', m).onclick = () => m.close();
     setTimeout(() => ($('#uiDlgOk', m) || m).focus?.(), 0);
@@ -160,7 +170,7 @@ function uiPrompt(message, { title = 'Enter value', value = '', placeholder = ''
     const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(); } };
     const m = modal(`<div role="dialog" aria-modal="true"><h2>${esc(title)}</h2><div class="mbody"><p>${esc(message)}</p><div class="field"><input id="uiDlgIn" class="inp" value="${esc(value)}" placeholder="${esc(placeholder)}"></div></div>
       <div class="mfoot"><div class="grow"></div><button type="button" class="btn" data-close>${esc(cancelLabel)}</button><button type="button" class="btn primary" id="uiDlgOk">${esc(okLabel)}</button></div></div>`,
-      { onClose: () => finish(null) });
+      { dialog: true, onClose: () => finish(null) });
     document.addEventListener('keydown', onKey, true);
     const inp = $('#uiDlgIn', m);
     const submit = () => { finish(inp.value); m.close(); };
