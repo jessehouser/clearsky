@@ -457,3 +457,14 @@
 .absrcrow{margin-top:.25rem}.absrc{display:inline-flex;align-items:center;min-height:2.75rem;min-width:2.75rem;color:var(--accent);font-weight:600;text-decoration:none;touch-action:manipulation}.absrc:active{opacity:.7}.absrc:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:.25rem}
 /* bottom-bar nav (portrait / phone): no room beside the tabs, so the rail mark is hidden */
 @media (max-aspect-ratio:1/1){.brandmark{display:none}}
+
+/* v=79 Dynamic library pills, episode rows & poster play buttons across themes */
+:root[data-theme=flat-light] .eprow{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
+:root[data-theme=flat-light] .eprow:hover{background:#f1f5f9;border-color:#94a3b8}
+:root[data-theme=flat-light] .epcode{background:#dbeafe;color:#1d4ed8}
+:root[data-theme=flat-light] .epthumb .vplay{background:rgba(15,23,42,.72);color:#ffffff;border:2px solid #ffffff}
+:root[data-theme=flat-light] .epthumb .vplay svg{color:#ffffff;fill:currentColor}
+:root[data-theme=freighter]:not([data-theme=glass]) .eprow{background:var(--frt-plate);border:2px solid #7d8082;box-shadow:0 2px 0 rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.6);border-radius:var(--r)}
+:root[data-theme=freighter]:not([data-theme=glass]) .epthumb .vplay{background:rgba(0,0,0,.65);color:#fff;border:2px solid #fff}
+:root:is([data-theme=terminal],[data-theme=pipboy]) :is(.eprow,.epthumb,.epcode){border-radius:3px}
+:root[data-theme=contrast] .eprow{border:2px solid var(--stroke)}

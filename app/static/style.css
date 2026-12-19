@@ -1332,3 +1332,30 @@ body.setupmode.osk-open .setup{align-items:flex-start;padding-bottom:20rem}
 .libpick-row.on .libpick-chk{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
 .libpick-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .libtype-badge{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;padding:.1875rem .5rem;border-radius:999px;background:rgba(var(--ink),.1);color:var(--muted);flex:none}
+
+/* v=79 Dynamic library pills, music sub-bar, 2:3 posters, and TV episode rows */
+.msubbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.625rem;margin:0 0 .875rem}
+.msubbar .msubseg{flex-wrap:wrap}
+.mlibact{display:flex;align-items:center;gap:.625rem}
+.mgrid.pgrid{grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr))}
+.mcard.poster .cv{aspect-ratio:2/3}
+.mhead .cv.poster-thumb{width:7.5rem;height:11.25rem;aspect-ratio:2/3;flex:none}
+.msummary{margin:.375rem 0 0;max-width:46rem;line-height:1.45;font-size:.95rem}
+.eplist{display:flex;flex-direction:column;gap:.625rem}
+.eprow{display:flex;align-items:center;gap:.875rem;padding:.625rem;border-radius:1rem;background:rgba(var(--ink),.06);border:1px solid var(--stroke2);cursor:pointer;transition:background .15s,border-color .15s}
+.eprow:hover{background:rgba(var(--ink),.11);border-color:var(--stroke)}
+.epthumb{width:9.5rem;aspect-ratio:16/9;flex:none;border-radius:.625rem;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 35%,transparent),color-mix(in srgb,var(--blob3) 30%,transparent)) center/cover;display:flex;align-items:center;justify-content:center;font-size:1.75rem;position:relative;overflow:hidden}
+.epthumb .vplay{position:absolute;width:2.5rem;height:2.5rem;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-style:normal}
+.epthumb .vplay svg{width:1.125rem;height:1.125rem}
+.epinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:.25rem}
+.eptop{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}
+.eptop b{font-size:1rem;min-width:0;flex:1 1 auto}
+.epcode{font-size:.75rem;font-weight:700;letter-spacing:.04em;padding:.125rem .45rem;border-radius:.375rem;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent2,var(--accent));flex:none}
+.epdur{font-size:.875rem;color:var(--muted);flex:none}
+.epsum{margin:0;font-size:.875rem;color:var(--muted);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:48rem){
+  .mgrid.pgrid{grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.625rem}
+  .epthumb{width:6.75rem}
+  .eprow{gap:.625rem;padding:.5rem}
+  .mhead .cv.poster-thumb{width:5.5rem;height:8.25rem}
+}

@@ -197,7 +197,7 @@ def test_plex_music_videos_follow_library_selection():
             assert _video_secs(c) == ['5']
             v = c.get('/api/plex/videos').json()
             assert v['section'] == '5' and [i['title'] for i in v['items']] == ['Music Video']
-            assert c.get('/api/plex/videos?section=6').json()['section'] == '5'
+            assert c.get('/api/plex/videos?section=6').status_code == 404
             assert len(c.get('/api/plex/artist-videos/301').json()) == 1
 
             # Only a video library
@@ -236,3 +236,119 @@ def test_jellyfin_default_and_selection_scope_queries():
             c.get('/api/jellyfin/artists'); c.get('/api/jellyfin/albums')
             parents = {p.get('ParentId') for path, p in calls if not path.endswith('/Views')}
             assert parents == {'jfm', 'jfv'}, parents
+
+
+# ---- v=79: dynamic library pills, Movies/Photos browsing, and TV Shows -> Seasons -> Episodes drilldown ----
+def test_plex_dynamic_library_browsing_and_tv_drilldown():
+    with tempfile.TemporaryDirectory() as d:
+        c = _make_app_lib(d)
+        import app.plex as plex_mod
+
+        all_secs = {'Directory': [
+            {'key': '1', 'title': 'Movies', 'type': 'movie'},
+            {'key': '2', 'title': 'TV Shows', 'type': 'show'},
+            {'key': '3', 'title': 'Music', 'type': 'artist'},
+            {'key': '4', 'title': 'Music Videos', 'type': 'movie'},
+            {'key': '5', 'title': 'Photos', 'type': 'photo'},
+        ]}
+
+        async def fake_pget(path, params=None, start=None, size=None):
+            if path == '/library/sections':
+                return all_secs
+            if path == '/library/sections/1/all':
+                return {'Metadata': [{'ratingKey': '101', 'type': 'movie', 'title': 'Inception', 'year': 2010, 'duration': 8880000, 'thumb': '/library/metadata/101/thumb/1'}], 'totalSize': 1}
+            if path == '/library/sections/2/all':
+                return {'Metadata': [{'ratingKey': '201', 'type': 'show', 'title': 'The Bear', 'year': 2022, 'childCount': 2, 'leafCount': 18, 'thumb': '/library/metadata/201/thumb/1'}], 'totalSize': 1}
+            if path == '/library/sections/5/all':
+                return {'Metadata': [{'ratingKey': '501', 'type': 'photo', 'title': 'Summer 2026', 'year': 2026, 'thumb': '/library/metadata/501/thumb/1'}], 'totalSize': 1}
+            if path == '/library/metadata/201':
+                return {'Metadata': [{'ratingKey': '201', 'type': 'show', 'title': 'The Bear', 'year': 2022, 'librarySectionID': 2, 'summary': 'Kitchen drama'}]}
+            if path == '/library/metadata/201/children':
+                return {'Metadata': [{'ratingKey': '202', 'type': 'season', 'title': 'Season 1', 'index': 1, 'leafCount': 8, 'parentTitle': 'The Bear'}]}
+            if path == '/library/metadata/202':
+                return {'Metadata': [{'ratingKey': '202', 'type': 'season', 'title': 'Season 1', 'index': 1, 'librarySectionID': 2, 'parentTitle': 'The Bear'}]}
+            if path == '/library/metadata/202/children':
+                return {'Metadata': [{'ratingKey': '203', 'type': 'episode', 'title': 'Hands', 'grandparentTitle': 'The Bear', 'parentIndex': 1, 'index': 2, 'duration': 1800000, 'summary': 'Busy shift'}]}
+            return {'Metadata': [], 'totalSize': 0}
+
+        with patch.object(plex_mod, 'pget', new=fake_pget), \
+             patch.object(plex_mod, 'need', return_value={'url': 'http://plex', 'token': 't'}):
+            # Default: only Music selected -> unselected libraries strictly 404
+            assert [(s['key'], s['title'], s['type']) for s in c.get('/api/plex/sections').json()] == [('3', 'Music', 'artist')]
+            assert c.get('/api/plex/library/1/items').status_code == 404
+            assert c.get('/api/plex/library/2/items').status_code == 404
+            assert c.get('/api/plex/shows/201/seasons').status_code == 404
+            assert c.get('/api/plex/seasons/202/episodes').status_code == 404
+
+            # Select Music + Movies + TV Shows + Photos
+            assert c.put('/api/plex/libraries', json={'libraries': ['3', '1', '2', '5']}).status_code == 200
+            assert [s['title'] for s in c.get('/api/plex/sections').json()] == ['Movies', 'TV Shows', 'Music', 'Photos']
+            assert c.get('/api/plex/library/4/items').status_code == 404  # Music Videos still unselected
+
+            # Movies
+            mv = c.get('/api/plex/library/1/items').json()
+            assert mv['section_type'] == 'movie' and mv['items'][0]['title'] == 'Inception' and mv['items'][0]['year'] == 2010
+
+            # TV Shows -> Seasons -> Episodes
+            sh = c.get('/api/plex/library/2/items').json()
+            assert sh['section_type'] == 'show' and sh['items'][0]['type'] == 'show' and sh['items'][0]['seasons'] == 2
+            sn = c.get('/api/plex/shows/201/seasons').json()
+            assert sn['parent']['title'] == 'The Bear' and sn['items'][0]['type'] == 'season'
+            ep = c.get('/api/plex/seasons/202/episodes').json()
+            assert ep['items'][0]['code'] == 'S01E02' and ep['items'][0]['show'] == 'The Bear' and ep['items'][0]['title'] == 'Hands'
+
+            # Photos (graceful)
+            ph = c.get('/api/plex/library/5/items').json()
+            assert ph['section_type'] == 'photo' and ph['items'][0]['type'] == 'photo'
+
+            # Switching selection removes Movies -> 404 again
+            assert c.put('/api/plex/libraries', json={'libraries': ['3']}).status_code == 200
+            assert c.get('/api/plex/library/1/items').status_code == 404
+
+
+def test_jellyfin_dynamic_sections_movies_and_tv_drilldown():
+    with tempfile.TemporaryDirectory() as d:
+        c = _make_app_lib(d)
+        import app.jellyfin as jf
+        views = {'Items': [
+            {'Id': 'jfm', 'Name': 'Music', 'CollectionType': 'music'},
+            {'Id': 'jfmov', 'Name': 'Movies', 'CollectionType': 'movies'},
+            {'Id': 'jftv', 'Name': 'TV Shows', 'CollectionType': 'tvshows'},
+        ]}
+
+        async def fake_jget(path, params=None):
+            params = dict(params or {})
+            if path.endswith('/Views'):
+                return views
+            if path == '/Items' and params.get('ParentId') == 'jfmov':
+                return {'Items': [{'Id': 'm1', 'Name': 'Arrival', 'Type': 'Movie', 'ProductionYear': 2016, 'RunTimeTicks': 69600000000}], 'TotalRecordCount': 1}
+            if path == '/Items' and params.get('ParentId') == 'jftv':
+                return {'Items': [{'Id': 'a1b2c3d40001', 'Name': 'Severance', 'Type': 'Series', 'ProductionYear': 2022, 'ChildCount': 2}], 'TotalRecordCount': 1}
+            if path == '/Items/a1b2c3d40001':
+                return {'Id': 'a1b2c3d40001', 'Name': 'Severance', 'Type': 'Series', 'ProductionYear': 2022}
+            if path == '/Shows/a1b2c3d40001/Seasons':
+                return {'Items': [{'Id': 'a1b2c3d40002', 'Name': 'Season 1', 'IndexNumber': 1, 'ChildCount': 9, 'SeriesName': 'Severance'}]}
+            if path == '/Items/a1b2c3d40002':
+                return {'Id': 'a1b2c3d40002', 'Name': 'Season 1', 'IndexNumber': 1, 'SeriesName': 'Severance'}
+            if path == '/Items' and params.get('ParentId') == 'a1b2c3d40002':
+                return {'Items': [{'Id': 'a1b2c3d40003', 'Name': 'Half Loop', 'Type': 'Episode', 'SeriesName': 'Severance', 'ParentIndexNumber': 1, 'IndexNumber': 2, 'RunTimeTicks': 33000000000}], 'TotalRecordCount': 1}
+            return {'Items': [], 'TotalRecordCount': 0}
+
+        with patch.object(jf, 'need', return_value={'url': 'http://jf', 'token': 't', 'user_id': 'u1', 'device_id': 'd1'}), \
+             patch.object(jf, 'jget', new=fake_jget):
+            # Default: only Music section
+            assert [(s['key'], s['title']) for s in c.get('/api/jellyfin/sections').json()] == [('jfm', 'Music')]
+            assert c.get('/api/jellyfin/library/jfmov/items').status_code == 404
+            assert c.get('/api/jellyfin/albums?section=jfmov').status_code == 404
+
+            # Select all 3
+            assert c.put('/api/jellyfin/libraries', json={'libraries': ['jfm', 'jfmov', 'jftv']}).status_code == 200
+            assert [s['title'] for s in c.get('/api/jellyfin/sections').json()] == ['Music', 'Movies', 'TV Shows']
+            mv = c.get('/api/jellyfin/library/jfmov/items').json()
+            assert mv['items'][0]['title'] == 'Arrival' and mv['items'][0]['src'] == 'jellyfin'
+            tv = c.get('/api/jellyfin/library/jftv/items').json()
+            assert tv['items'][0]['type'] == 'show' and tv['items'][0]['title'] == 'Severance'
+            sn = c.get('/api/jellyfin/shows/a1b2c3d40001/seasons').json()
+            assert sn['items'][0]['type'] == 'season'
+            ep = c.get('/api/jellyfin/seasons/a1b2c3d40002/episodes').json()
+            assert ep['items'][0]['code'] == 'S01E02' and ep['items'][0]['src'] == 'jellyfin'

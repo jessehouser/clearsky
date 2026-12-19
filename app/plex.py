@@ -249,8 +249,8 @@ async def playlist(key: int):
     return {'parent': item(meta), 'items': [item(m) for m in mc.get('Metadata', []) if m.get('type') == 'track']}
 
 @router.get('/search')
-async def search(q: str):
-    sec = await _section('')
+async def search(q: str, section: str = ''):
+    sec = await _section(section)
     out = {'artist': [], 'album': [], 'track': []}
     mc = await pget('/hubs/search', {'query': q, 'limit': 20, 'sectionId': sec})
     for hub in mc.get('Hub', []):
@@ -355,12 +355,76 @@ MV_RE = re.compile(r'music\s*-?\s*videos?|musikvideos?|clips?', re.I)
 
 def vitem(m):
     media = (m.get('Media') or [{}])[0]; part = (media.get('Part') or [{}])[0]
-    return {'key': m.get('ratingKey'), 'type': 'video', 'title': m.get('title', ''),
+    sub = m.get('type') or ''
+    sn, ep = m.get('parentIndex'), m.get('index')
+    code = f'S{int(sn):02d}E{int(ep):02d}' if sub == 'episode' and isinstance(sn, int) and isinstance(ep, int) else ''
+    return {'key': m.get('ratingKey'), 'type': 'video', 'subtype': sub, 'title': m.get('title', ''),
             'artist': m.get('originalTitle') or m.get('grandparentTitle') or m.get('parentTitle') or m.get('studio') or '',
+            'show': m.get('grandparentTitle', ''), 'season': sn, 'episode': ep, 'code': code,
             'year': m.get('year'), 'duration': m.get('duration'),
+            'summary': (m.get('summary') or '')[:300],
             'thumb': thumb(m.get('thumb') or m.get('art') or m.get('grandparentThumb')),
             'container': part.get('container') or media.get('container', ''), 'vcodec': media.get('videoCodec', ''), 'acodec': media.get('audioCodec', ''),
             'height': media.get('height')}
+
+def show_item(m):
+    return {'key': m.get('ratingKey'), 'type': 'show', 'title': m.get('title', ''), 'year': m.get('year'),
+            'thumb': thumb(m.get('thumb') or m.get('art')),
+            'seasons': m.get('childCount'), 'episodes': m.get('leafCount'), 'count': m.get('leafCount') or m.get('childCount'),
+            'summary': (m.get('summary') or '')[:300]}
+
+def season_item(m, show_title=''):
+    return {'key': m.get('ratingKey'), 'type': 'season', 'title': m.get('title', ''), 'index': m.get('index'),
+            'year': m.get('year'), 'thumb': thumb(m.get('thumb') or m.get('parentThumb') or m.get('art')),
+            'count': m.get('leafCount') or m.get('childCount'), 'show': m.get('parentTitle') or show_title}
+
+def photo_item(m):
+    return {'key': m.get('ratingKey'), 'type': 'photo', 'title': m.get('title', ''), 'year': m.get('year'),
+            'thumb': thumb(m.get('thumb') or m.get('art')), 'count': m.get('leafCount') or m.get('childCount')}
+
+async def _check_meta_section(meta):
+    sec_id = meta.get('librarySectionID')
+    if sec_id is not None:
+        allowed = {str(x['key']) for x in await sections()}
+        if str(sec_id) not in allowed:
+            raise HTTPException(404, 'That library is not included in Clearsky.')
+
+@router.get('/library/{section_id}/items')
+async def library_items(section_id: str, start: int = 0, size: int = 120, sort: str = 'titleSort'):
+    secs = await sections()
+    sec = next((x for x in secs if str(x['key']) == str(section_id)), None)
+    if not sec: raise HTTPException(404, 'That library is not included in Clearsky.')
+    sort = sort if sort in ('titleSort', 'addedAt:desc', 'year:desc') else 'titleSort'
+    t = sec.get('type', '')
+    if t == 'show':
+        mc = await pget(f"/library/sections/{sec['key']}/all", {'type': 2, 'sort': sort}, start, size)
+        items = [show_item(m) for m in mc.get('Metadata', [])]
+    elif t == 'photo':
+        mc = await pget(f"/library/sections/{sec['key']}/all", {'sort': sort}, start, size)
+        items = [photo_item(m) for m in mc.get('Metadata', [])]
+    elif t == 'artist':
+        mc = await pget(f"/library/sections/{sec['key']}/all", {'type': 9, 'sort': sort}, start, size)
+        items = [item(m) for m in mc.get('Metadata', [])]
+    else:
+        mc = await pget(f"/library/sections/{sec['key']}/all", {'type': 1, 'sort': sort}, start, size)
+        items = [vitem(m) for m in mc.get('Metadata', [])]
+    return {'items': items, 'total': mc.get('totalSize', mc.get('size', 0)), 'section': sec['key'], 'section_type': t}
+
+@router.get('/shows/{show_key}/seasons')
+async def show_seasons(show_key: int):
+    meta = (await pget(f'/library/metadata/{show_key}')).get('Metadata', [{}])[0]
+    await _check_meta_section(meta)
+    mc = await pget(f'/library/metadata/{show_key}/children')
+    items = [season_item(m, meta.get('title', '')) for m in mc.get('Metadata', []) if m.get('ratingKey')]
+    return {'parent': show_item(meta), 'items': items}
+
+@router.get('/seasons/{season_key}/episodes')
+async def season_episodes(season_key: int):
+    meta = (await pget(f'/library/metadata/{season_key}')).get('Metadata', [{}])[0]
+    await _check_meta_section(meta)
+    mc = await pget(f'/library/metadata/{season_key}/children')
+    items = [vitem(m) for m in mc.get('Metadata', [])]
+    return {'parent': season_item(meta), 'items': items}
 
 @router.get('/video-sections')
 async def video_sections():
@@ -376,8 +440,12 @@ async def video_sections():
 @router.get('/videos')
 async def videos(section: str = '', start: int = 0, size: int = 120, sort: str = 'titleSort'):
     secs = await video_sections()
-    if not secs: return {'items': [], 'total': 0, 'section': ''}
-    sec = next((x for x in secs if str(x['key']) == section), secs[0])
+    if section:
+        sec = next((x for x in secs if str(x['key']) == str(section)), None)
+        if not sec: raise HTTPException(404, 'That library is not included in Clearsky.')
+    else:
+        if not secs: return {'items': [], 'total': 0, 'section': ''}
+        sec = secs[0]
     sort = sort if sort in ('titleSort', 'addedAt:desc', 'year:desc') else 'titleSort'
     params = {'sort': sort}
     params['type'] = 4 if sec['type'] == 'show' else 1  # episodes for show-type libraries
@@ -388,8 +456,12 @@ async def videos(section: str = '', start: int = 0, size: int = 120, sort: str =
 async def shuffle_videos(section: str = '', size: int = 80):
     """Random music videos from the video library (Plex sort=random)."""
     secs = await video_sections()
-    if not secs: return {'items': [], 'total': 0, 'section': '', 'more': False}
-    sec = next((x for x in secs if str(x['key']) == section), secs[0])
+    if section:
+        sec = next((x for x in secs if str(x['key']) == str(section)), None)
+        if not sec: raise HTTPException(404, 'That library is not included in Clearsky.')
+    else:
+        if not secs: return {'items': [], 'total': 0, 'section': '', 'more': False}
+        sec = secs[0]
     size = max(1, min(int(size), 200))
     typ = 4 if sec['type'] == 'show' else 1
     mc = await pget(f"/library/sections/{sec['key']}/all", {'sort': 'random', 'type': typ}, start=0, size=min(200, size + 20))
@@ -404,12 +476,17 @@ async def artist_videos(key: int):
     return [vitem(m) for m in mc.get('Metadata', []) if m.get('subtype') in ('musicVideo', None) or m.get('extraType') in (4, '4')]
 
 @router.get('/video-search')
-async def video_search(q: str):
+async def video_search(q: str, section: str = ''):
+    secs = await video_sections()
+    if section:
+        secs = [x for x in secs if str(x['key']) == str(section)]
+        if not secs: raise HTTPException(404, 'That library is not included in Clearsky.')
     out = []
-    for sec in await video_sections():
+    for sec in secs:
         mc = await pget('/hubs/search', {'query': q, 'limit': 30, 'sectionId': sec['key']})
         for hub in mc.get('Hub', []):
             if hub.get('type') in ('movie', 'episode', 'clip'): out += [vitem(m) for m in hub.get('Metadata', [])]
+            elif hub.get('type') == 'show': out += [show_item(m) for m in hub.get('Metadata', [])]
     return out
 
 @router.get('/vmeta/{key}')

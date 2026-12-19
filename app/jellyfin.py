@@ -90,8 +90,19 @@ async def _selected_libs():
     music = [x['key'] for x in all_l if x['type'] == 'music']
     return music if music else [x['key'] for x in all_l]
 
-async def _items_libs(params, start=None, size=None):
-    libs = await _selected_libs()
+async def _require_lib(section: str):
+    all_l = await _all_libraries()
+    sel = set(await _selected_libs())
+    sec = next((x for x in all_l if x['key'] == str(section) and x['key'] in sel), None)
+    if not sec: raise HTTPException(404, 'That library is not included in Clearsky.')
+    return sec
+
+async def _items_libs(params, start=None, size=None, section: str = ''):
+    if section:
+        await _require_lib(section)
+        libs = [str(section)]
+    else:
+        libs = await _selected_libs()
     if not libs:
         return await _items(params, start, size)
     if len(libs) == 1:
@@ -146,6 +157,12 @@ async def set_libraries(request: Request, x_hub_pin: str = Header('')):
         s.pop('libraries', None)
     _save(s)
     return {'ok': True, 'libraries': s.get('libraries') or []}
+
+@router.get('/sections')
+async def sections():
+    all_l = await _all_libraries()
+    sel = set(await _selected_libs())
+    return [{'key': x['key'], 'title': x['title'], 'type': x['type']} for x in all_l if x['key'] in sel]
 
 async def _public_info(u):
     try: r = await client.get(u + '/System/Info/Public', timeout=8)
@@ -209,15 +226,19 @@ SORTS = {'artist.titleSort,year,titleSort': 'AlbumArtist,ProductionYear,SortName
          'addedAt:desc': 'DateCreated', 'year:desc': 'ProductionYear', 'artist.titleSort,album.titleSort': 'AlbumArtist,SortName'}
 
 @router.get('/albums')
-async def albums(start: int = 0, size: int = 120, sort: str = 'artist.titleSort,year,titleSort'):
+async def albums(section: str = '', start: int = 0, size: int = 120, sort: str = 'artist.titleSort,year,titleSort'):
     sb = SORTS.get(sort, SORTS['artist.titleSort,year,titleSort'])
-    items, total = await _items_libs({'IncludeItemTypes': 'MusicAlbum', 'SortBy': sb, 'SortOrder': 'Descending' if sort.endswith(':desc') else 'Ascending', 'Fields': 'ChildCount'}, max(0, start), max(1, min(size, 300)))
-    return {'items': items, 'total': total, 'section': ''}
+    items, total = await _items_libs({'IncludeItemTypes': 'MusicAlbum', 'SortBy': sb, 'SortOrder': 'Descending' if sort.endswith(':desc') else 'Ascending', 'Fields': 'ChildCount'}, max(0, start), max(1, min(size, 300)), section=section)
+    return {'items': items, 'total': total, 'section': section}
 
 @router.get('/artists')
-async def artists(start: int = 0, size: int = 120):
+async def artists(section: str = '', start: int = 0, size: int = 120):
     s = need()
-    libs = await _selected_libs()
+    if section:
+        await _require_lib(section)
+        libs = [str(section)]
+    else:
+        libs = await _selected_libs()
     start, size = max(0, start), max(1, min(size, 300))
     async def one(lib, st, sz):
         p = {'userId': s['user_id'], 'StartIndex': st, 'Limit': sz, 'SortBy': 'SortName'}
@@ -256,11 +277,11 @@ async def artist_tracks(key: str):
     return {'items': items}
 
 @router.get('/shuffle-tracks')
-async def shuffle_tracks(size: int = 80):
+async def shuffle_tracks(section: str = '', size: int = 80):
     size = max(1, min(int(size), 200))
-    items, total = await _items_libs({'IncludeItemTypes': 'Audio', 'SortBy': 'Random', 'Fields': TRACK_FIELDS}, 0, size + 20)
+    items, total = await _items_libs({'IncludeItemTypes': 'Audio', 'SortBy': 'Random', 'Fields': TRACK_FIELDS}, 0, size + 20, section=section)
     items = [x for x in items if x.get('playable') is not False][:size]
-    return {'items': items, 'total': total, 'section': '', 'more': total > len(items)}
+    return {'items': items, 'total': total, 'section': section, 'more': total > len(items)}
 
 @router.get('/playlists')
 async def playlists():
@@ -274,16 +295,118 @@ async def playlist(key: str):
     j = await jget(f'/Playlists/{key}/Items', {'userId': s['user_id'], 'Fields': TRACK_FIELDS})
     return {'parent': item(meta), 'items': [item(m) for m in j.get('Items') or [] if m.get('Type') == 'Audio']}
 
+def vitem_jf(m):
+    t = m.get('Type', '')
+    dur = int(m['RunTimeTicks'] // 10_000) if m.get('RunTimeTicks') else None
+    sn, ep = m.get('ParentIndexNumber'), m.get('IndexNumber')
+    code = f'S{int(sn):02d}E{int(ep):02d}' if t == 'Episode' and isinstance(sn, int) and isinstance(ep, int) else ''
+    img = m.get('Id') if (m.get('ImageTags') or {}).get('Primary') else (m.get('SeriesId') or m.get('ParentId'))
+    return {'key': m.get('Id', ''), 'type': 'video', 'src': 'jellyfin', 'subtype': t.lower(), 'title': m.get('Name', ''),
+            'artist': m.get('SeriesName') or (m.get('Artists') or [''])[0] or '',
+            'show': m.get('SeriesName', ''), 'season': sn, 'episode': ep, 'code': code,
+            'year': m.get('ProductionYear'), 'duration': dur,
+            'summary': (m.get('Overview') or '')[:300],
+            'thumb': thumb(img) if img else ''}
+
+def show_item_jf(m):
+    img = m.get('Id') if (m.get('ImageTags') or {}).get('Primary') else ''
+    return {'key': m.get('Id', ''), 'type': 'show', 'title': m.get('Name', ''), 'year': m.get('ProductionYear'),
+            'thumb': thumb(img) if img else '', 'count': m.get('ChildCount') or m.get('RecursiveItemCount'),
+            'summary': (m.get('Overview') or '')[:300]}
+
+def season_item_jf(m, show_title=''):
+    img = m.get('Id') if (m.get('ImageTags') or {}).get('Primary') else m.get('SeriesId', '')
+    return {'key': m.get('Id', ''), 'type': 'season', 'title': m.get('Name', ''), 'index': m.get('IndexNumber'),
+            'year': m.get('ProductionYear'), 'thumb': thumb(img) if img else '',
+            'count': m.get('ChildCount'), 'show': m.get('SeriesName') or show_title}
+
+def photo_item_jf(m):
+    img = m.get('Id') if (m.get('ImageTags') or {}).get('Primary') else ''
+    return {'key': m.get('Id', ''), 'type': 'photo', 'title': m.get('Name', ''), 'year': m.get('ProductionYear'),
+            'thumb': thumb(img) if img else '', 'count': m.get('ChildCount')}
+
+@router.get('/library/{section_id}/items')
+async def library_items(section_id: str, start: int = 0, size: int = 120, sort: str = 'titleSort'):
+    sec = await _require_lib(section_id)
+    s = need(); t = sec.get('type', '')
+    sb = {'titleSort': 'SortName', 'addedAt:desc': 'DateCreated', 'year:desc': 'ProductionYear,SortName'}.get(sort, 'SortName')
+    so = 'Descending' if sort.endswith(':desc') else 'Ascending'
+    base = {'userId': s['user_id'], 'ParentId': sec['key'], 'Recursive': 'true', 'SortBy': sb, 'SortOrder': so,
+            'StartIndex': max(0, start), 'Limit': max(1, min(size, 300))}
+    if t == 'tvshows':
+        j = await jget('/Items', {**base, 'IncludeItemTypes': 'Series', 'Fields': 'ChildCount,Overview'})
+        items = [show_item_jf(m) for m in j.get('Items') or []]
+    elif t == 'photos':
+        j = await jget('/Items', {**base, 'IncludeItemTypes': 'Photo,PhotoAlbum'})
+        items = [photo_item_jf(m) for m in j.get('Items') or []]
+    elif t == 'music':
+        j = await jget('/Items', {**base, 'IncludeItemTypes': 'MusicAlbum', 'Fields': 'ChildCount'})
+        items = [item(m) for m in j.get('Items') or []]
+    else:
+        j = await jget('/Items', {**base, 'IncludeItemTypes': 'Movie,MusicVideo,Video', 'Fields': 'MediaSources,Overview'})
+        items = [vitem_jf(m) for m in j.get('Items') or []]
+    return {'items': items, 'total': j.get('TotalRecordCount', len(items)), 'section': sec['key'], 'section_type': t}
+
+@router.get('/shows/{show_key}/seasons')
+async def show_seasons(show_key: str):
+    s = need(); show_key = _id(show_key)
+    meta = await jget(f'/Items/{show_key}', {'userId': s['user_id']})
+    j = await jget(f'/Shows/{show_key}/Seasons', {'userId': s['user_id'], 'Fields': 'ChildCount'})
+    return {'parent': show_item_jf(meta), 'items': [season_item_jf(m, meta.get('Name', '')) for m in j.get('Items') or []]}
+
+@router.get('/seasons/{season_key}/episodes')
+async def season_episodes(season_key: str):
+    s = need(); season_key = _id(season_key)
+    meta = await jget(f'/Items/{season_key}', {'userId': s['user_id']})
+    j = await jget('/Items', {'userId': s['user_id'], 'ParentId': season_key, 'IncludeItemTypes': 'Episode',
+                              'SortBy': 'ParentIndexNumber,IndexNumber,SortName', 'Fields': 'MediaSources,Overview'})
+    return {'parent': season_item_jf(meta), 'items': [vitem_jf(m) for m in j.get('Items') or []]}
+
+@router.get('/vmeta/{key}')
+async def vmeta(key: str):
+    s = need(); key = _id(key)
+    return vitem_jf(await jget(f'/Items/{key}', {'userId': s['user_id']}))
+
+@router.get('/vstream/{key}')
+async def vstream(key: str, request: Request):
+    s = need()
+    return await _relay(f"{s['url']}/Videos/{_id(key)}/stream", {'static': 'true'}, s, request)
+
+@router.get('/vtranscode/{key}')
+async def vtranscode(key: str, request: Request):
+    s = need()
+    p = {'videoCodec': 'h264', 'audioCodec': 'aac', 'static': 'false', 'deviceId': s['device_id']}
+    return await _relay(f"{s['url']}/Videos/{_id(key)}/stream.mp4", p, s, request)
+
 @router.get('/search')
-async def search(q: str):
-    libs = await _selected_libs()
+async def search(q: str, section: str = ''):
+    s = need()
+    if section:
+        sec = await _require_lib(section)
+        libs = [sec['key']]
+        sec_type = sec.get('type', '')
+    else:
+        libs = await _selected_libs()
+        sec_type = 'music'
+    out = {'artist': [], 'album': [], 'track': [], 'show': [], 'video': []}
+    if sec_type in ('movies', 'tvshows', 'musicvideos', 'homevideos'):
+        seen = set()
+        for lib in libs:
+            j = await jget('/Items', {'userId': s['user_id'], 'ParentId': lib, 'Recursive': 'true', 'searchTerm': q[:100],
+                                      'IncludeItemTypes': 'Movie,Series,Episode,MusicVideo,Video', 'Limit': 40, 'Fields': 'MediaSources,ChildCount,Overview'})
+            for m in j.get('Items') or []:
+                mid = m.get('Id', '')
+                if not mid or mid in seen: continue
+                seen.add(mid)
+                if m.get('Type') == 'Series': out['show'].append(show_item_jf(m))
+                else: out['video'].append(vitem_jf(m))
+        return out
     items = []
     for lib in (libs or ['']):
         p = {'searchTerm': q[:100], 'IncludeItemTypes': 'MusicArtist,MusicAlbum,Audio', 'Limit': 60, 'Fields': TRACK_FIELDS}
         if lib: p['ParentId'] = lib
         its, _ = await _items(p)
         items.extend(its)
-    out = {'artist': [], 'album': [], 'track': []}
     seen = set()
     items = [it for it in items if not (it['key'] in seen or seen.add(it['key']))]
     for it in items:

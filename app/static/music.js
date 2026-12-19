@@ -861,16 +861,40 @@ const NowFull = {
 
 /* ---------- library views ---------- */
 const Music = {
-  view: 'albums', stack: [], items: [], total: 0, section: '', list: null, status: null,
+  view: 'albums', stack: [], items: [], total: 0, section: '', sections: [], sectionKey: '', _secSrc: '', list: null, status: null,
   source: localStorage.getItem('hubMusicSrc') || 'plex',
   spView: localStorage.getItem('hubSpView') || 'playlists',
+  activeSec() {
+    return Music.sections.find(s => String(s.key) === String(Music.sectionKey)) || Music.sections[0] || null;
+  },
+  secKind(sec) {
+    if (!sec) return 'music';
+    const t = String(sec.type || '').toLowerCase();
+    if (t === 'artist' || t === 'music') return 'music';
+    if (t === 'show' || t === 'tvshows') return 'show';
+    if (t === 'photo' || t === 'photos') return 'photo';
+    if (t === 'clip' || t === 'musicvideos' || t === 'homevideos' || /music\s*-?\s*videos?|musikvideos?|clips?|home\s*videos?|youtube/i.test(sec.title || '')) return 'clip';
+    return 'movie';
+  },
+  async loadSections() {
+    try {
+      const r = await GET(Music.lib() + '/sections');
+      Music.sections = Array.isArray(r) ? r : [];
+    } catch (e) { Music.sections = []; }
+    Music._secSrc = Music.source;
+    const keys = new Set(Music.sections.map(s => String(s.key)));
+    const saved = localStorage.getItem('hubMusicSec_' + Music.source) || '';
+    if (!keys.has(String(Music.sectionKey))) {
+      Music.sectionKey = keys.has(saved) ? saved : (Music.sections[0] ? String(Music.sections[0].key) : '');
+    }
+    if (Music.sectionKey) localStorage.setItem('hubMusicSec_' + Music.source, Music.sectionKey);
+  },
   setSource(s) {
     Music.source = MP.has(s) ? s : 'plex';
     localStorage.setItem('hubMusicSrc', Music.source);
-    Music.stack = []; Music.items = []; Music.q = '';
+    Music.stack = []; Music.items = []; Music.q = ''; Music.sections = []; Music.sectionKey = '';
     if (Music.source === 'spotify' && !['playlists','albums','tracks','artists','recent','search'].includes(Music.spView)) Music.spView = 'playlists';
-    if (Music.source === 'plex' && !['albums','artists','playlists','recent','videos'].includes(Music.view)) Music.view = 'albums';
-    if (Music.source === 'jellyfin' && !['albums','artists','playlists','recent'].includes(Music.view)) Music.view = 'albums';
+    if ((Music.source === 'plex' || Music.source === 'jellyfin') && !['albums','artists','playlists','recent'].includes(Music.view)) Music.view = 'albums';
     Music.render();
   },
   async render() {
@@ -886,13 +910,20 @@ const Music = {
     if (MP.known() && !shown.includes(Music.source)) { Music.source = shown[0]; localStorage.setItem('hubMusicSrc', Music.source); }
     if (Music.source === 'spotify') return Music.spBrowse();
     if (Music.source === 'ha') return Music.haView();
-    if (Music.source === 'jellyfin' && Music.stack.length) return Music.showDetail(Music.stack[Music.stack.length - 1], true);
-    if (Music.source === 'jellyfin') return Music.browse();
+    if (Music.source === 'jellyfin') {
+      await Music.loadSections();
+      if (S.tab !== 'music' || Music.source !== 'jellyfin') return;
+      if (Music.stack.length) return Music.showDetail(Music.stack[Music.stack.length - 1], true);
+      return Music.browse();
+    }
     if (!Music.status.linked) {
+      Music.sections = []; Music.sectionKey = '';
       Music.shell(`<div class="empty" style="text-align:center"><div style="font-size:4rem">🎵</div><h2 style="margin:.75rem 0 0">Plex isn't linked yet</h2><p class="muted" style="max-width:35rem;margin:.5rem auto">Link the hub to Plex once and your music library will show up here. The link stays on the hub server; this screen never sees your Plex password or token.</p>
         <button class="btn primary" data-mm="link">Link Plex</button></div>`);
       return;
     }
+    await Music.loadSections();
+    if (S.tab !== 'music' || Music.source !== 'plex') return;
     if (Music.stack.length) return Music.showDetail(Music.stack[Music.stack.length - 1], true);
     Music.browse();
   },
@@ -944,14 +975,16 @@ const Music = {
       const v = Music.spView;
       return `<div class="seg">${[['playlists','Playlists'],['albums','Albums'],['tracks','Liked songs'],['artists','Artists'],['recent','Recently played'],['search','Search']].map(([k,l]) => `<button class="${!back && v === k ? 'on' : ''}" data-sv="${k}">${l}</button>`).join('')}</div>`;
     }
-    const v = Music.view;
-    return `<div class="seg">${[['albums','Albums'],['artists','Artists'],['playlists','Playlists'],['recent','Recently added'],['videos','Music videos']].filter(([k]) => k !== 'videos' || Music.source === 'plex').map(([k,l]) => `<button class="${!back && v === k ? 'on' : ''}" data-mv="${k}">${l}</button>`).join('')}</div>`;
+    if (!Music.sections.length) return '';
+    return `<div class="seg libseg">${Music.sections.map(s => `<button class="${!back && String(Music.sectionKey) === String(s.key) ? 'on' : ''}" data-mlib="${esc(s.key)}">${esc(s.title)}</button>`).join('')}</div>`;
   },
   shell(inner, back) {
     const sp = Music.source === 'spotify', ha = Music.source === 'ha';
+    const sec = Music.activeSec();
+    const ph = sec ? `Search ${sec.title}…` : 'Search music…';
     $('#main').innerHTML = `<section class="view"><div class="toolbar musictb">${back ? `<button class="btn" data-mm="back">${I.left} Back</button>` : ''}<h1>Music</h1>
       ${Music.srcTabs()}${Music.subTabs(back)}
-      <div class="grow"></div>${sp || ha ? '' : `<input class="inp" id="mSearch" placeholder="Search music…" style="width:16.25rem" value="${esc(Music.q || '')}"><button class="btn" data-mm="search">Search</button>`}${Now.cur ? `<button class="btn" data-mm="np">${MI.queue} Now playing</button>` : ''}${sp ? `<div class="sprow"><div class="spaccs" id="spAcc"></div><div class="devwrap" id="spDevBtn"></div></div>` : ''}<div id="spDev" class="spdevhost"></div></div>
+      <div class="grow"></div>${sp || ha ? '' : `<input class="inp" id="mSearch" placeholder="${esc(ph)}" style="width:16.25rem" value="${esc(Music.q || '')}"><button class="btn" data-mm="search">Search</button>`}${Now.cur ? `<button class="btn" data-mm="np">${MI.queue} Now playing</button>` : ''}${sp ? `<div class="sprow"><div class="spaccs" id="spAcc"></div><div class="devwrap" id="spDevBtn"></div></div>` : ''}<div id="spDev" class="spdevhost"></div></div>
       <div class="panel glass scroll" id="mBody" style="display:block">${inner}</div></section>`;
     Music.bindSearch();
     Music.paintDevices();
@@ -987,34 +1020,70 @@ const Music = {
     if (ah) ah.innerHTML = acc;
     host.innerHTML = msg;
   },
-  card(it) {
-    if (it.type === 'video') return `<div class="mcard vcard" data-mvid="${it.key}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}&w=480')"` : ''}>${it.thumb ? '' : '🎬'}<i class="vplay">${MI.play}</i></div><b>${esc(it.title)}</b><span>${esc(it.artist || '')}${it.duration ? ' · ' + fmtDur(it.duration) : ''}</span></div>`;
+  card(it, opts) {
+    const poster = !!(opts && opts.poster);
+    if (it.type === 'show') {
+      const sub = [it.year, it.seasons ? `${it.seasons} season${it.seasons === 1 ? '' : 's'}` : (it.count ? `${it.count} episodes` : '')].filter(Boolean).join(' · ');
+      return `<div class="mcard poster" data-mo="show:${esc(it.key)}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}&w=400')"` : ''}>${it.thumb ? '' : '📺'}</div><b>${esc(it.title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+    }
+    if (it.type === 'season') {
+      const sub = it.count ? `${it.count} episode${it.count === 1 ? '' : 's'}` : (it.year ? String(it.year) : '');
+      return `<div class="mcard poster" data-mo="season:${esc(it.key)}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}&w=400')"` : ''}>${it.thumb ? '' : '📺'}</div><b>${esc(it.title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+    }
+    if (it.type === 'photo') {
+      return `<div class="mcard" data-mphoto="${esc(it.key)}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}&w=480')"` : ''}>${it.thumb ? '' : '📷'}</div><b>${esc(it.title)}</b>${it.year ? `<span>${esc(it.year)}</span>` : ''}</div>`;
+    }
+    if (it.type === 'video') {
+      const sub = poster
+        ? [it.year, it.duration ? fmtDur(it.duration) : ''].filter(Boolean).join(' · ')
+        : [it.artist, it.year, it.duration ? fmtDur(it.duration) : ''].filter(Boolean).join(' · ');
+      return `<div class="mcard vcard${poster ? ' poster' : ''}" data-mvid="${esc(it.key)}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}&w=480')"` : ''}>${it.thumb ? '' : '🎬'}<i class="vplay">${MI.play}</i></div><b>${esc(it.title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+    }
     const round = it.type === 'artist';
     const sub = it.type === 'album' ? (it.artist || '') + (it.year ? ' · ' + it.year : '') : it.type === 'playlist' ? `${it.count || 0} tracks` : '';
-    return `<div class="mcard ${round ? 'round' : ''}" data-mo="${it.type}:${it.key}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}')"` : ''}>${it.thumb ? '' : (round ? '🎤' : '💿')}</div><b>${esc(it.title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+    return `<div class="mcard ${round ? 'round' : ''}" data-mo="${it.type}:${esc(it.key)}"><div class="cv" ${it.thumb ? `style="background-image:url('${esc(it.thumb)}')"` : ''}>${it.thumb ? '' : (round ? '🎤' : '💿')}</div><b>${esc(it.title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
   },
   lib() { return (MP.defs[Music.source] || {}).lib || '/api/plex'; },
   async browse(more) {
-    const v = Music.view; Music.stack = []; Music.q = '';
+    const sec = Music.activeSec();
+    Music.stack = []; Music.q = '';
+    if (!sec) {
+      const act = Music.source === 'jellyfin' ? 'jflibs' : 'plexlibs';
+      Music.shell(`<div class="empty" style="text-align:center"><p>No libraries are selected yet.</p><button class="btn primary" data-mm="${act}">Choose libraries</button></div>`);
+      return;
+    }
+    const secKey = String(sec.key), kind = Music.secKind(sec);
+    const v = kind === 'music' ? (['albums','artists','playlists','recent'].includes(Music.view) ? Music.view : 'albums') : kind;
     if (!more) { Music.items = []; Music.shell(`<div class="empty">Loading…</div>`); }
     try {
-      if (v === 'playlists') { Music.items = await GET(Music.lib() + '/playlists'); Music.total = Music.items.length; }
-      else if (v === 'videos') {
-        const r = await GET(`/api/plex/videos?start=${Music.items.length}&size=120`);
-        Music.items = Music.items.concat(r.items); Music.total = r.total;
-        if (!r.section) { $('#mBody').innerHTML = `<div class="empty">🎬 No music-video library found on Plex yet.<br><span class="muted">Name a Plex library “Music Videos” (Other Videos/Movies type), or add music videos as artist extras — they show up on each artist's page.</span></div>`; return; }
-        Music.vlist = Music.items;
-      }
-      else {
-        const url = Music.lib() + (v === 'artists' ? '/artists' : '/albums');
-        const r = await GET(`${url}?start=${Music.items.length}&size=120${v === 'recent' ? '&sort=addedAt:desc' : ''}`);
-        Music.items = Music.items.concat(r.items); Music.total = v === 'recent' ? Math.min(r.total, 120) : r.total;
+      if (kind === 'music') {
+        if (v === 'playlists') { Music.items = await GET(Music.lib() + '/playlists'); Music.total = Music.items.length; }
+        else {
+          const url = Music.lib() + (v === 'artists' ? '/artists' : '/albums');
+          const r = await GET(`${url}?section=${encodeURIComponent(secKey)}&start=${Music.items.length}&size=120${v === 'recent' ? '&sort=addedAt:desc' : ''}`);
+          Music.items = Music.items.concat(r.items || []); Music.total = v === 'recent' ? Math.min(r.total || 0, 120) : (r.total || 0);
+        }
+      } else {
+        const r = await GET(`${Music.lib()}/library/${encodeURIComponent(secKey)}/items?start=${Music.items.length}&size=120`);
+        Music.items = Music.items.concat(r.items || []); Music.total = r.total ?? Music.items.length;
+        if (kind === 'movie' || kind === 'clip') Music.vlist = Music.items;
       }
     } catch (e) { $('#mBody').innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`; return; }
-    if (S.tab !== 'music' || Music.view !== v) return;
+    if (S.tab !== 'music' || String(Music.sectionKey) !== secKey || (kind === 'music' && Music.view !== v)) return;
     const body = $('#mBody'), y = body.scrollTop;
-    const shuf = (!Music.q && (v === 'albums' || v === 'videos')) ? `<div class="mlibbar"><button class="btn primary" data-mm="${v === 'videos' ? 'shuffvid' : 'shufflib'}">${MI.shuffle} Shuffle all</button><span class="muted">${Music.total || ''} ${v === 'videos' ? 'videos' : 'albums'}</span></div>` : '';
-    body.innerHTML = shuf + (Music.items.length ? `<div class="mgrid">${Music.items.map(Music.card).join('')}</div>` + (Music.items.length < Music.total ? `<div style="text-align:center;margin:1.125rem"><button class="btn" data-mm="more">Load more (${Music.total - Music.items.length} left)</button></div>` : '') : `<div class="empty">Nothing here yet.</div>`);
+    let bar = '';
+    if (kind === 'music') {
+      const subSeg = `<div class="seg msubseg">${[['albums','Albums'],['artists','Artists'],['playlists','Playlists'],['recent','Recently added']].map(([k,l]) => `<button class="${v === k ? 'on' : ''}" data-mv="${k}">${l}</button>`).join('')}</div>`;
+      const shuf = v === 'albums' ? `<button class="btn primary" data-mm="shufflib">${MI.shuffle} Shuffle all</button><span class="muted">${Music.total || ''} albums</span>` : (Music.total ? `<span class="muted">${Music.total} ${v === 'artists' ? 'artists' : v === 'playlists' ? 'playlists' : 'albums'}</span>` : '');
+      bar = `<div class="msubbar">${subSeg}<div class="mlibact">${shuf}</div></div>`;
+    } else if (kind === 'clip' && Music.source === 'plex') {
+      bar = `<div class="mlibbar"><button class="btn primary" data-mm="shuffvid">${MI.shuffle} Shuffle all</button><span class="muted">${Music.total || ''} videos</span></div>`;
+    } else if (Music.total) {
+      const base = kind === 'show' ? 'show' : kind === 'photo' ? 'item' : kind === 'movie' ? 'movie' : 'video'; const unit = Music.total === 1 ? base : base + 's';
+      bar = `<div class="mlibbar"><span class="muted">${Music.total} ${unit}</span></div>`;
+    }
+    const posterGrid = kind === 'movie' || kind === 'show';
+    body.innerHTML = bar + (Music.items.length ? `<div class="mgrid${posterGrid ? ' pgrid' : ''}">${Music.items.map(it => Music.card(it, { poster: posterGrid })).join('')}</div>` + (Music.items.length < Music.total ? `<div style="text-align:center;margin:1.125rem"><button class="btn" data-mm="more">Load more (${Music.total - Music.items.length} left)</button></div>` : '') : `<div class="empty">Nothing here yet.</div>`);
     body.scrollTop = y;
   },
   bindSearch(focus) { const i = $('#mSearch'); if (!i) return; i.onkeydown = e => { if (e.key === 'Enter') Music.search(); }; if (focus) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {} } },
@@ -1026,12 +1095,27 @@ const Music = {
   async search() {
     const q = ($('#mSearch')?.value || '').trim(); if (!q) return Music.source === 'spotify' ? Music.spBrowse() : Music.browse(); Music.q = q; hideOsk();
     if (Music.source === 'spotify') return Music.spSearch(q);
+    const active = Music.activeSec(), kind = active ? Music.secKind(active) : 'music', secParam = active ? '&section=' + encodeURIComponent(active.key) : '';
     $('#mBody').innerHTML = `<div class="empty">Searching…</div>`;
-    const [r, vids] = await Promise.all([GET(Music.lib() + '/search?q=' + encodeURIComponent(q)), Music.source === 'plex' ? GET('/api/plex/video-search?q=' + encodeURIComponent(q)).catch(() => []) : []]); Music.lastSearch = r.track;
     const sec = (h, x) => x.length ? `<h3 style="margin:.5rem .25rem .75rem">${h}</h3>${x}` : '';
+    if (kind !== 'music') {
+      let shows = [], vids = [];
+      if (Music.source === 'plex') {
+        const res = await GET('/api/plex/video-search?q=' + encodeURIComponent(q) + secParam).catch(() => []);
+        shows = res.filter(x => x.type === 'show'); vids = res.filter(x => x.type === 'video');
+      } else {
+        const r = await GET('/api/jellyfin/search?q=' + encodeURIComponent(q) + secParam);
+        shows = r.show || []; vids = r.video || [];
+      }
+      const isMovie = kind === 'movie';
+      $('#mBody').innerHTML = (sec('Shows', shows.length ? `<div class="mgrid pgrid">${shows.map(it => Music.card(it, { poster: true })).join('')}</div>` : '') +
+        sec(isMovie ? 'Movies' : 'Videos', vids.length ? `<div class="mgrid${isMovie ? ' pgrid' : ' vgrid'}">${vids.map(it => Music.card(it, { poster: isMovie })).join('')}</div>` : '')) || `<div class="empty">No matches for “${esc(q)}”.</div>`;
+      Music.vlist = vids; return;
+    }
+    const r = await GET(Music.lib() + '/search?q=' + encodeURIComponent(q) + secParam); Music.lastSearch = r.track;
     $('#mBody').innerHTML = (sec('Artists', r.artist.length ? `<div class="mgrid">${r.artist.map(Music.card).join('')}</div>` : '') + sec('Albums', r.album.length ? `<div class="mgrid">${r.album.map(Music.card).join('')}</div>` : '') +
-      sec('Songs', r.track.length ? Music.trackList(r.track, true) : '') + sec('Music videos', vids.length ? `<div class="mgrid vgrid">${vids.map(Music.card).join('')}</div>` : '')) || `<div class="empty">No matches for “${esc(q)}”.</div>`;
-    Music.list = r.track; Music.vlist = vids; Music.markNow();
+      sec('Songs', r.track.length ? Music.trackList(r.track, true) : '')) || `<div class="empty">No matches for “${esc(q)}”.</div>`;
+    Music.list = r.track; Music.markNow();
   },
   trackList(tr, showArtist) {
     const discs = new Set(tr.filter(t => t.playable !== false).map(t => t.disc || 1));
@@ -1045,12 +1129,31 @@ const Music = {
   },
   async open(ref) { Music.stack.push(ref); Music.showDetail(ref); },
   async showDetail(ref, re) {
-    const [type, key] = ref.split(':');
+    const sep = ref.indexOf(':'), type = ref.slice(0, sep), key = ref.slice(sep + 1);
     Music.shell(`<div class="empty">Loading…</div>`, true);
     let d;
-    try { d = type === 'playlist' ? await GET(Music.lib() + '/playlist/' + key) : await GET(Music.lib() + '/children/' + key); } catch (e) { $('#mBody').innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`; return; }
+    try {
+      if (type === 'show') d = await GET(Music.lib() + '/shows/' + encodeURIComponent(key) + '/seasons');
+      else if (type === 'season') d = await GET(Music.lib() + '/seasons/' + encodeURIComponent(key) + '/episodes');
+      else if (type === 'playlist') d = await GET(Music.lib() + '/playlist/' + encodeURIComponent(key));
+      else d = await GET(Music.lib() + '/children/' + encodeURIComponent(key));
+    } catch (e) { $('#mBody').innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`; return; }
     if (S.tab !== 'music') return;
-    const p = d.parent;
+    const p = d.parent || {};
+    if (type === 'show') {
+      Music.list = null;
+      const meta = [p.year, `${d.items.length} season${d.items.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+      $('#mBody').innerHTML = `<div class="mhead"><div class="cv poster-thumb" ${p.thumb ? `style="background-image:url('${esc(p.thumb)}&w=400')"` : ''}>${p.thumb ? '' : '📺'}</div><div><h2>${esc(p.title)}</h2><p class="muted">${esc(meta)}</p>${p.summary ? `<p class="muted msummary">${esc(p.summary)}</p>` : ''}</div></div>` +
+        (d.items.length ? `<div class="mgrid pgrid">${d.items.map(it => Music.card(it, { poster: true })).join('')}</div>` : '<div class="empty">No seasons found.</div>');
+      return;
+    }
+    if (type === 'season') {
+      Music.list = null; Music.vlist = d.items || [];
+      const title = p.show ? `${p.show} — ${p.title}` : (p.title || 'Season');
+      $('#mBody').innerHTML = `<div class="mhead"><div class="cv poster-thumb" ${p.thumb ? `style="background-image:url('${esc(p.thumb)}&w=400')"` : ''}>${p.thumb ? '' : '📺'}</div><div><h2>${esc(title)}</h2><p class="muted">${d.items.length} episode${d.items.length === 1 ? '' : 's'}</p></div></div>` +
+        (d.items.length ? `<div class="eplist">${d.items.map(ep => `<div class="eprow" data-mvid="${esc(ep.key)}"><div class="epthumb" ${ep.thumb ? `style="background-image:url('${esc(ep.thumb)}&w=400')"` : ''}>${ep.thumb ? '' : '🎬'}<i class="vplay">${MI.play}</i></div><div class="epinfo"><div class="eptop">${ep.code ? `<span class="epcode">${esc(ep.code)}</span>` : ''}<b>${esc(ep.title)}</b>${ep.duration ? `<span class="epdur">${fmtDur(ep.duration)}</span>` : ''}</div>${ep.summary ? `<p class="epsum">${esc(ep.summary)}</p>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">No episodes found.</div>');
+      return;
+    }
     if (type === 'artist') {
       $('#mBody').innerHTML = `<div class="mhead"><div class="cv" style="border-radius:50%;${p.thumb ? `background-image:url('${esc(p.thumb)}&w=400')` : ''}"></div><div><h2>${esc(p.title)}</h2><p class="muted">${d.items.length} albums</p>
         <div class="dact"><button class="btn primary" data-mm="artistplay" data-k="${key}">${MI.play} Play all</button><button class="btn" data-mm="artistshuffle" data-k="${key}">${MI.shuffle} Shuffle</button></div></div></div><div class="mgrid">${d.items.map(Music.card).join('')}</div><div id="artVids"></div>`;
@@ -1282,7 +1385,8 @@ const Music = {
     toast('Shuffling the library…');
     try {
       const api = Music.lib();
-      const r = await GET(api + '/shuffle-tracks?size=80');
+      const sp = Music.sectionKey ? '&section=' + encodeURIComponent(Music.sectionKey) : '';
+      const r = await GET(api + '/shuffle-tracks?size=80' + sp);
       const ok = (r.items || []).filter(t => t.playable !== false);
       if (!ok.length) { toast('⚠️ No playable tracks to shuffle'); return; }
       P.setQueue(ok, 0, true);
@@ -1296,7 +1400,8 @@ const Music = {
     if (Music._vshufBusy) return; Music._vshufBusy = true;
     toast('Shuffling music videos…');
     try {
-      const r = await GET('/api/plex/shuffle-videos?size=80');
+      const sp = Music.sectionKey ? '&section=' + encodeURIComponent(Music.sectionKey) : '';
+      const r = await GET('/api/plex/shuffle-videos?size=80' + sp);
       const ok = r.items || [];
       if (!ok.length) { toast('⚠️ No music videos to shuffle'); return; }
       Music.vlist = ok;
@@ -1403,7 +1508,7 @@ const MusicLibs = {
       try {
         await PUT(`/api/${svc}/libraries`, { libraries: [] });
         toast(`${label} set to default music libraries`);
-        Music.vlist = []; Music.items = []; Music.stack = [];
+        Music.sections = []; Music.sectionKey = ''; Music.vlist = []; Music.items = []; Music.stack = [];
         m.close();
         if (S.tab === 'settings') { if (svc === 'plex') PlexLink.card(); else JellyfinLink.card(); }
         else if (S.tab === 'music') Music.render();
@@ -1413,7 +1518,7 @@ const MusicLibs = {
       try {
         await PUT(`/api/${svc}/libraries`, { libraries: [...picked] });
         toast(`${label} libraries saved`);
-        Music.vlist = []; Music.items = []; Music.stack = [];
+        Music.sections = []; Music.sectionKey = ''; Music.vlist = []; Music.items = []; Music.stack = [];
         m.close();
         if (S.tab === 'settings') { if (svc === 'plex') PlexLink.card(); else JellyfinLink.card(); }
         else if (S.tab === 'music') Music.render();
@@ -1538,7 +1643,7 @@ const HaLink = {
 /* ---------- taps ---------- */
 document.addEventListener('click', async e => {
   if (MiniBar.menuOpen && !e.target.closest('.mini-menu,[data-mmore],[data-mvolbtn]')) MiniBar.setMenu(false);  // v=50
-  const t = e.target.closest('[data-haent],[data-hatake],[data-haback],[data-hai],[data-mvolbtn],[data-mmore],[data-nf],[data-mp],[data-mm],[data-mv],[data-mo],[data-mt],[data-qrm],[data-qup],[data-qdn],[data-mq],[data-malbum],[data-mnp],[data-mvid],[data-msrc],[data-sv],[data-sacct],[data-sdev],[data-sdevtog],[data-sxfer],[data-spplay],[data-spshuff],[data-spsort],[data-spshwhid],[data-spfav],[data-sphide],[data-spmove]'); if (!t) return;
+  const t = e.target.closest('[data-haent],[data-hatake],[data-haback],[data-hai],[data-mvolbtn],[data-mmore],[data-nf],[data-mp],[data-mm],[data-mlib],[data-mphoto],[data-mv],[data-mo],[data-mt],[data-qrm],[data-qup],[data-qdn],[data-mq],[data-malbum],[data-mnp],[data-mvid],[data-msrc],[data-sv],[data-sacct],[data-sdev],[data-sdevtog],[data-sxfer],[data-spplay],[data-spshuff],[data-spsort],[data-spshwhid],[data-spfav],[data-sphide],[data-spmove]'); if (!t) return;
   const d = t.dataset;
   if (d.mvolbtn !== undefined) { MiniBar.setMenu(!MiniBar.menuOpen); return; }
   if (d.mmore !== undefined) { MiniBar.setMenu(!MiniBar.menuOpen); return; }
@@ -1616,6 +1721,12 @@ document.addEventListener('click', async e => {
     if (d.qup !== undefined) { e.stopPropagation(); return P.move(+d.qup, -1); }
     if (d.qdn !== undefined) { e.stopPropagation(); return P.move(+d.qdn, 1); }
     if (d.mvid) return Vid.open(d.mvid, Music.vlist || []);
+    if (d.mphoto) {
+      const ph = (Music.items || []).find(x => String(x.key) === String(d.mphoto));
+      if (ph && ph.thumb) modal(`<h2>${esc(ph.title || 'Photo')}</h2><div class="mbody" style="text-align:center"><img src="${esc(ph.thumb)}&w=1000" alt="${esc(ph.title || '')}" style="max-width:100%;max-height:70vh;border-radius:.75rem"></div><div class="mfoot"><button class="btn" data-close>Close</button></div>`, { wide: true });
+      return;
+    }
+    if (d.mlib) { Music.sectionKey = d.mlib; localStorage.setItem('hubMusicSec_' + Music.source, d.mlib); Music.stack = []; Music.q = ''; return Music.browse(); }
     if (d.mv) { Music.view = d.mv; return Music.browse(); }
     if (d.mo) {
       if (Music.source === 'spotify') {
@@ -1838,14 +1949,27 @@ const Vid = {
   async go(i) {
     this.i = i; await this.teardown();
     const v = $('video', this.el); let it = this.list[i];
-    try { if (!it.vcodec) it = this.list[i] = { ...it, ...(await GET('/api/plex/vmeta/' + it.key)) }; } catch (e) {}
+    const isJf = it.src === 'jellyfin' || Music.source === 'jellyfin';
+    try {
+      if (isJf) { if (!it.duration) it = this.list[i] = { ...it, ...(await GET('/api/jellyfin/vmeta/' + encodeURIComponent(it.key))) }; }
+      else if (!it.vcodec) it = this.list[i] = { ...it, ...(await GET('/api/plex/vmeta/' + it.key)) };
+    } catch (e) {}
     const tb = $('.vt b', this.el), ts = $('.vt span', this.el);
-    if (tb) tb.textContent = it.title || ''; if (ts) ts.textContent = it.artist || '';
+    const titleText = (it.show && it.code) ? `${it.show} — ${it.code} · ${it.title || ''}` : (it.code ? `${it.code} · ${it.title || ''}` : (it.title || ''));
+    const subText = (it.show && it.code) ? (it.year ? String(it.year) : '') : (it.artist || (it.year ? String(it.year) : ''));
+    if (tb) tb.textContent = titleText; if (ts) ts.textContent = subText;
     this.syncNav();
     v.poster = it.thumb ? it.thumb + '&w=1280' : '';
     try {
-      if (this.canDirect(it)) { v.src = `/api/plex/direct/${it.key}`; }
-      else {
+      if (isJf) {
+        let retried = false;
+        v.onerror = () => { if (!retried) { retried = true; v.src = '/api/jellyfin/vtranscode/' + encodeURIComponent(it.key); v.play().catch(() => {}); } };
+        v.src = '/api/jellyfin/vstream/' + encodeURIComponent(it.key);
+      } else if (this.canDirect(it)) {
+        v.onerror = null;
+        v.src = `/api/plex/direct/${it.key}`;
+      } else {
+        v.onerror = null;
         const r = await GET('/api/plex/vplay/' + it.key); this.session = r.session;
         if (v.canPlayType('application/vnd.apple.mpegurl')) v.src = r.url;
         else { await loadHls(); this.hls = new Hls({ maxBufferLength: 30 }); this.hls.loadSource(r.url); this.hls.attachMedia(v);
