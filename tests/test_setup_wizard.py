@@ -98,7 +98,8 @@ def test_zero_native_dialogs_and_static_invariants():
     assert "if (mode !== 'full') return;" in rewards_js
 
     index_html = (ROOT / 'app/static/index.html').read_text(encoding='utf-8')
-    assert '?v=74' in index_html and '?v=73' not in index_html
+    vers = set(int(v) for v in re.findall(r'(?:href|src)="/(?!vendor/)[^"]+\?v=(\d+)"', index_html))
+    assert len(vers) == 1 and next(iter(vers)) >= 75, f'unexpected asset versions: {vers}'
 
 
 def test_dialog_layer_above_setup_and_modals():

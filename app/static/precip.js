@@ -5,14 +5,15 @@
    Preview: ?rain=light|moderate|heavy|freezing|<mm/h>  ?snow=light|moderate|heavy|<cm/h>  ?wind=<mph>  ?winddir=<deg>  ?sleet=1  ?fps=1 */
 const Precip = (() => {
   const LAYERS = [{ z: .25 }, { z: .6 }, { z: 1 }];
-  let cv = [], ctx = [], W = 0, H = 0, dpr = 1, parts = [[], [], []], raf = 0, last = 0, t = 0;
+  let host = null, cv = [], ctx = [], W = 0, H = 0, dpr = 1, parts = [[], [], []], raf = 0, last = 0, t = 0;
+  const isGlass = () => (document.documentElement.dataset.theme || 'glass') === 'glass';
   let state = { rain: 0, snow: 0, freezing: false, wind: 0, gust: 0 }; // rain mm/h, snow cm/h, wind px-ish (east +)
   let enabled = true, quality = 1, fpsAcc = [0, 0], fpsShown = 0, live = null, drawMs = 0, fpsAcc2 = 0, lastCost = 0;
   const q = new URLSearchParams(location.search);
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function init() {
-    const host = document.createElement('div'); host.className = 'precip';
+    host = document.createElement('div'); host.className = 'precip'; host.style.display = 'none';
     LAYERS.forEach((L, i) => { const c = document.createElement('canvas'); c.className = 'pl' + i; host.appendChild(c); cv.push(c); ctx.push(c.getContext('2d', { alpha: true })); });
     document.querySelector('.bg').after(host);
     addEventListener('resize', resize); resize();
@@ -22,6 +23,7 @@ const Precip = (() => {
     window.__precipStats = () => ({ fps: fpsShown, msPerFrame: +lastCost.toFixed(3), quality, counts: parts.map(p => p.length), state, running: !!raf });
   }
   function resize() {
+    if (!isGlass() || !enabled) return;
     dpr = Math.min(window.devicePixelRatio || 1, 1.25); W = innerWidth; H = innerHeight;
     cv.forEach(c => { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.width = W + 'px'; c.style.height = H + 'px'; });
     ctx.forEach(c => c.setTransform(dpr, 0, 0, dpr, 0, 0)); fill();
@@ -117,19 +119,25 @@ const Precip = (() => {
     drawMs += performance.now() - c0; fpsAcc2++;
   }
   function running() {
+    if (!isGlass()) return false;
     const dim = document.getElementById('dim'); const dimmed = dim && !dim.classList.contains('hidden');
     const video = typeof Vid !== 'undefined' && Vid.playing();
     return enabled && !reduced() && !document.hidden && !dimmed && !video && (state.rain > 0 || state.snow > 0);
   }
   function check() {
     const go = running();
-    if (go && !raf) { last = 0; fill(); raf = requestAnimationFrame(frame); }
-    if (!go && raf) { cancelAnimationFrame(raf); raf = 0; ctx.forEach(c => c.clearRect(0, 0, W, H)); }
-    document.body.classList.toggle('precip-on', go); document.body.classList.toggle('precip-snowy', state.snow * 4 > state.rain);
+    if (host) host.style.display = go ? '' : 'none';
+    if (go && !raf) { resize(); last = 0; fill(); raf = requestAnimationFrame(frame); }
+    if (!go) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      ctx.forEach(c => c.clearRect(0, 0, W, H));
+      parts = [[], [], []];
+    }
+    document.body.classList.toggle('precip-on', go); document.body.classList.toggle('precip-snowy', go && state.snow * 4 > state.rain);
   }
   return {
-    init, check,
-    weather(w) { state = applyPreview(fromWeather(w)); fill(); check(); },
-    enable(on) { enabled = on !== false && q.get('anim') !== '0'; check(); },
+    init, check, get isRunning() { return !!raf; },
+    weather(w) { state = applyPreview(fromWeather(w)); if (running()) fill(); check(); },
+    enable(on) { enabled = on !== false && q.get('anim') !== '0' && isGlass(); check(); },
   };
 })();

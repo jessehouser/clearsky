@@ -235,7 +235,7 @@ const NOS_TYPES = ['text', 'search', 'url', 'email', 'password', 'tel', 'number'
 /* v=49 UI scale (per device, localStorage 'hubScale'): 'auto' (default) or a preset percent. Multiplies the v=40 auto-scaled root
    font size via --uscale (style.css). Applied before first paint by the inline head script in index.html; changed live here. Not stored on the server. */
 const UiScale = {
-  OPTS: [['auto', 'Auto'], ['80', '80%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%'], ['150', '150%']],
+  OPTS: [['auto', 'Auto'], ['50', '50%'], ['60', '60%'], ['70', '70%'], ['80', '80%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%'], ['150', '150%']],
   get() { try { const v = localStorage.getItem('hubScale'); return this.OPTS.some(o => o[0] === v) ? v : 'auto'; } catch (e) { return 'auto'; } },
   apply(v) {
     const r = document.documentElement;
@@ -533,18 +533,61 @@ const Cal = {
     const timed = !forceBlock && timedSingle(e);
     return `<div class="ev ${timed ? 'timed' : ''}" style="--c:${esc(e.color)};background:${esc(e.color)}cc" data-ev="${esc(e.source)}|${esc(e.id)}">${timed ? `<span class="faint">${fmtTime(evStart(e))}</span> ` : ''}${esc(e.title)}</div>`;
   },
+  dotsHtml(evs, maxDots) {
+    const lim = Math.max(1, maxDots || 8);
+    const shown = evs.length > lim ? evs.slice(0, Math.max(1, lim - 1)) : evs;
+    const extra = evs.length - shown.length;
+    return '<div class="mdots">' + shown.map(e => `<span class="mdot" style="background:${esc(e.color)}" title="${esc(e.title)}"></span>`).join('') +
+      (extra > 0 ? `<span class="mdot-more">+${extra}</span>` : '') + '</div>';
+  },
   drawMonth(body) {
     const [s] = Cal.range(), today = new Date(), m = Cal.cursor.getMonth();
     const ws = S.settings.week_start;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const dowH = rem * 1.85, gap = rem * 0.375;
+    const cellH = Math.max(0, (body.clientHeight - dowH - gap * 5) / 6);
+    const cellW = Math.max(0, (body.clientWidth - gap * 6) / 7);
+    const headH = rem * 1.9 + 6;
+    const pillH = Math.max(18, rem * 1.55) + 3;
+    const fitCount = Math.floor((cellH - headH) / pillH);
+    const dotStep = Math.max(10, rem * 0.85);
+    const dotsPerRow = Math.max(3, Math.floor((cellW - rem * 0.9) / dotStep));
+    const dotRows = Math.max(1, Math.min(3, Math.floor(Math.max(dotStep, cellH - headH) / dotStep)));
+    const maxDots = Math.max(4, dotsPerRow * dotRows);
     let html = `<div class="month" style="flex:none">${[0, 1, 2, 3, 4, 5, 6].map(i => `<div class="dow">${DOW[(i + ws) % 7]}</div>`).join('')}</div><div class="mcells" style="grid-template-rows:repeat(6,1fr)">`;
-    const h = body.clientHeight - 60; const maxEv = Math.max(1, Math.floor((h / 6 - 34) / 23));
+    const dayEvs = [];
     for (let i = 0; i < 42; i++) {
       const d = addDays(s, i), evs = Cal.onDay(d);
-      const lim = evs.length > maxEv ? maxEv - 1 : maxEv;
-      html += `<div class="mcell ${d.getMonth() !== m ? 'other' : ''} ${sameDay(d, today) ? 'today' : ''}" data-day="${ymd(d)}"><div class="n">${d.getDate()}</div>` +
-        evs.slice(0, lim).map(e => Cal.evChip(e)).join('') + (evs.length > lim ? `<div class="more">+${evs.length - lim} more</div>` : '') + '</div>';
+      dayEvs.push(evs);
+      const useDots = evs.length > 0 && (fitCount < 1 || evs.length > fitCount);
+      html += `<div class="mcell ${d.getMonth() !== m ? 'other' : ''} ${sameDay(d, today) ? 'today' : ''}${useDots ? ' has-dots' : ''}" data-day="${ymd(d)}"><div class="n">${d.getDate()}</div>` +
+        (useDots ? Cal.dotsHtml(evs, maxDots) : evs.map(e => Cal.evChip(e)).join('')) + '</div>';
     }
     body.innerHTML = html + '</div>';
+    // Safety pass: if any rendered pill cell still clips vertically, switch that cell cleanly to colored dots.
+    const cells = $('.mcell', body);
+    cells.forEach((cell, idx) => {
+      const evs = dayEvs[idx];
+      if (!evs || !evs.length || cell.classList.contains('has-dots')) return;
+      if (cell.scrollHeight > cell.clientHeight + 1) {
+        const dNum = cell.querySelector('.n');
+        cell.classList.add('has-dots');
+        cell.innerHTML = (dNum ? dNum.outerHTML : '') + Cal.dotsHtml(evs, maxDots);
+      }
+    });
+    if (!Cal._ro && typeof ResizeObserver !== 'undefined') {
+      let rafId = 0, lastSize = '';
+      Cal._ro = new ResizeObserver(() => {
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          const b = $('#calBody');
+          if (!b || S.tab !== 'calendar' || Cal.view !== 'month') return;
+          const sz = b.clientWidth + 'x' + b.clientHeight;
+          if (sz !== lastSize) { lastSize = sz; Cal.drawMonth(b); }
+        });
+      });
+    }
+    if (Cal._ro) { Cal._ro.disconnect(); Cal._ro.observe(body); }
   },
   drawAgenda(body) {
     const [s] = Cal.range(); let html = '<div class="agenda scroll" style="flex:1">'; let any = false;
@@ -1434,7 +1477,6 @@ const Settings = {
       <div class="card" id="dispCard"><h3>Display</h3>
         <div class="field"><label>Clock</label><div class="seg" data-set="clock24"><button data-v="false" class="${!s.clock24 ? 'on' : ''}">12-hour</button><button data-v="true" class="${s.clock24 ? 'on' : ''}">24-hour</button></div></div>
         <div class="field"><label>Week starts</label><div class="seg" data-set="week_start"><button data-v="0" class="${s.week_start === 0 ? 'on' : ''}">Sunday</button><button data-v="1" class="${s.week_start === 1 ? 'on' : ''}">Monday</button></div></div>
-        <div class="field"><label>Weather effects (live rain, snow, clouds &amp; lightning in the background)</label><div class="seg" data-set="theme_anim"><button data-v="true" class="${s.theme_anim !== false ? 'on' : ''}">On</button><button data-v="false" class="${s.theme_anim === false ? 'on' : ''}">Off</button></div></div>
         <div class="field"><label>On-screen keyboard <span class="muted">(this device only)</span></label><div class="seg" id="oskPref">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button type="button" data-op="${v}" class="${oskPref() === v ? 'on' : ''}">${l}</button>`).join('')}</div><p class="faint" style="margin:.375rem 0 0">On: the hub keyboard opens for text fields and the device's own keyboard stays closed. Off: no hub keyboard; the device's own keyboard is used.</p></div>
         <div class="field"><label>UI scale <span class="muted">(this device only)</span></label><div class="seg" id="scalePref">${UiScale.OPTS.map(([v, l]) => `<button type="button" data-us="${v}" class="${UiScale.get() === v ? 'on' : ''}">${l}</button>`).join('')}</div><p class="faint" style="margin:.375rem 0 0">Auto scales the whole screen to fit. A preset makes everything bigger or smaller than Auto.</p></div>
         <div class="row"><div class="field"><label>Week/day view from (hour)</label><input class="inp nokb" type="number" min="0" max="12" id="dsh" value="${s.day_start_hour}"></div><div class="field"><label>to (hour)</label><input class="inp nokb" type="number" min="13" max="24" id="deh" value="${s.day_end_hour}"></div></div>

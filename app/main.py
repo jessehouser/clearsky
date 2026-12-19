@@ -46,7 +46,7 @@ def healthz():
 # ---------------- settings ----------------
 PUBLIC_KEYS = ['chore_celebration', 'weather', 'clock24', 'week_start', 'day_start_hour', 'day_end_hour', 'night', 'idle_return_min', 'osk', 'theme_anim',
                'cameras', 'camera_layout', 'camera_mode', 'ui_theme', 'tabs', 'meal_slots']
-UI_THEMES = ('glass', 'flat', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
+UI_THEMES = ('glass', 'flat', 'flat-light', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
 
 @app.get('/api/settings')
 def get_settings():

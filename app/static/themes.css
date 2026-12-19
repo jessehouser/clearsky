@@ -12,7 +12,7 @@
 /* ---------- shared: every non-glass theme ---------- */
 :root[data-theme]:not([data-theme=glass]){transition:none!important}
 :root[data-theme]:not([data-theme=glass]) *,:root[data-theme]:not([data-theme=glass]) *::before,:root[data-theme]:not([data-theme=glass]) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-:root[data-theme]:not([data-theme=glass]) .bg,:root[data-theme]:not([data-theme=glass]) .wxl,:root[data-theme]:not([data-theme=glass]) .precip{display:none!important}
+:root[data-theme]:not([data-theme=glass]) .bg,:root[data-theme]:not([data-theme=glass]) .bg *,:root[data-theme]:not([data-theme=glass]) .wxl,:root[data-theme]:not([data-theme=glass]) .wxl *,:root[data-theme]:not([data-theme=glass]) .precip{display:none!important;animation:none!important}
 :root[data-theme]:not([data-theme=glass]),:root[data-theme]:not([data-theme=glass]) body{background:var(--page)}
 :root[data-theme]:not([data-theme=glass]) .glass,:root[data-theme]:not([data-theme=glass]) .panel.glass{background:var(--surf);border:var(--bw,1px) solid var(--line);box-shadow:var(--shadow,none)}
 :root[data-theme]:not([data-theme=glass]) .glass-soft{background:var(--surf);border:var(--bw,1px) solid var(--line)}
@@ -57,6 +57,31 @@
 :root[data-theme=flat] .chore.overdue{background:#2a2414;border-color:#f59e0b}
 :root[data-theme=flat] .chore.missed{background:#1b1f28}
 :root[data-theme=flat] .rail{border-radius:1rem}:root[data-theme=flat] .tab{border-radius:.75rem}
+
+/* ---------- Flat Light: crisp modern light, no glass ---------- */
+:root[data-theme=flat-light]{
+  --page:#f1f4f9;--surf:#ffffff;--surf2:#f8fafc;--line:#d5dde8;--todaybg:#dbeafe;
+  --ink:15,23,42;--text:#0f172a;--muted:#475569!important;--faint:#64748b!important;--hi:#020617;--on-accent:#ffffff;
+  --accent:#2563eb!important;--accent2:#0d9488!important;--tint:#ffffff!important;--sky1:#f1f4f9!important;--sky2:#ffffff!important;--sky3:#f1f4f9!important;
+  --ok:#16a34a;--okc:22,163,74;--warn:#d97706;--warnc:217,119,6;--danger:#dc2626;--dangerc:220,38,38;--gold:#ca8a04;--goldc:202,138,4;--detc:#92400e;--missc:#64748b;--ringc:37,99,235;
+  --stroke:#cbd5e1;--stroke2:#e2e8f0;--r:.875rem;--r2:.75rem;--tabon:#2563eb;--tabtx:#ffffff;--scrim:rgba(15,23,42,.45);
+  --shadow:0 1px 2px rgba(15,23,42,.06),0 2px 6px rgba(15,23,42,.05);
+}
+:root[data-theme=flat-light] .btn,:root[data-theme=flat-light] .fchip,:root[data-theme=flat-light] .pbtn,:root[data-theme=flat-light] .osk button{background:#ffffff;border-color:#cbd5e1;color:#0f172a}
+:root[data-theme=flat-light] .btn.primary,:root[data-theme=flat-light] .pbtn.big,:root[data-theme=flat-light] .fchip.on,:root[data-theme=flat-light] .seg button.on{background:#2563eb;border-color:#2563eb;color:#ffffff;box-shadow:none}
+:root[data-theme=flat-light] .seg{background:#e8eef6}
+:root[data-theme=flat-light] .chore,:root[data-theme=flat-light] .card,:root[data-theme=flat-light] .person,:root[data-theme=flat-light] .mcell,:root[data-theme=flat-light] .arow,:root[data-theme=flat-light] .rwrow,:root[data-theme=flat-light] .rwtile,:root[data-theme=flat-light] .rwclaim,:root[data-theme=flat-light] .rwweek{background:#ffffff;border-color:#dbe3ee}
+:root[data-theme=flat-light] .mcell.today .n{color:#1d4ed8}
+:root[data-theme=flat-light] .chore.overdue{background:#fef3c7;border-color:#d97706}
+:root[data-theme=flat-light] .chore.missed{background:#f1f5f9}
+:root[data-theme=flat-light] .ev:not(.timed),:root[data-theme=flat-light] .tev{background:color-mix(in srgb,var(--c,#2563eb) 22%,#ffffff)!important;color:#0f172a;border-left:3px solid var(--c,#2563eb)}
+:root[data-theme=flat-light] .avatar{border-color:#ffffff;box-shadow:0 0 0 1px #cbd5e1}
+:root[data-theme=flat-light] .rwpill.ok{color:#15803d}
+:root[data-theme=flat-light] .acbadge{color:#15803d}
+:root[data-theme=flat-light] code,:root[data-theme=flat-light] .mono{background:#e2e8f0}
+:root[data-theme=flat-light] .rail{border-radius:1rem}:root[data-theme=flat-light] .tab{border-radius:.75rem}
+:root[data-theme=flat-light] .dim{color:rgba(255,255,255,.4)}
+:root[data-theme=flat-light]{--bm-sun:#e09b00}
 
 /* ---------- Paper: warm planner paper + ink ---------- */
 :root[data-theme=paper]{
@@ -237,6 +262,9 @@
 .thsw[data-t=glass]{background:linear-gradient(150deg,#1b2470,#3a1d6e 55%,#0b4a5e)}
 .thsw[data-t=glass] .r,.thsw[data-t=glass] .p{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35)}.thsw[data-t=glass] .l{background:rgba(255,255,255,.8)}.thsw[data-t=glass] .a{background:linear-gradient(90deg,#8fa8ff,#c79bff)}
 .thsw[data-t=flat]{background:#11151d}.thsw[data-t=flat] .r,.thsw[data-t=flat] .p{background:#1f2634}.thsw[data-t=flat] .l{background:#dfe5f2}.thsw[data-t=flat] .a{background:#3d8bff}
+.thsw[data-t=flat-light]{background:#eef2f7}.thsw[data-t=flat-light] .r,.thsw[data-t=flat-light] .p{background:#ffffff;border:1px solid #cbd5e1}.thsw[data-t=flat-light] .l{background:#334155}.thsw[data-t=flat-light] .a{background:#2563eb}
+.th-glass-opts{margin-top:.875rem;padding-top:.875rem;border-top:1px solid var(--stroke2)}
+.th-glass-opts.dimmed{opacity:.72}
 .thsw[data-t=paper]{background:#eae1cc}.thsw[data-t=paper] .r,.thsw[data-t=paper] .p{background:#fffdf7;box-shadow:0 1px 3px rgba(70,50,25,.25)}.thsw[data-t=paper] .l{background:#3a3126}.thsw[data-t=paper] .a{background:#b2452b}
 .thsw[data-t=terminal]{background:#010703}.thsw[data-t=terminal] .r,.thsw[data-t=terminal] .p{border:1px solid #3fd977;border-radius:1px}.thsw[data-t=terminal] .l{background:#7dffa8;box-shadow:0 0 .25rem #5dff94;border-radius:0}.thsw[data-t=terminal] .a{background:#5dff94;border-radius:0}
 .thsw[data-t=pipboy]{background:#0b0700}.thsw[data-t=pipboy] .r,.thsw[data-t=pipboy] .p{border:1px solid #e09a30;border-radius:0}.thsw[data-t=pipboy] .l{background:#ffc867;box-shadow:0 0 .25rem #ffb642;border-radius:0}.thsw[data-t=pipboy] .a{background:#ffb642;border-radius:0}

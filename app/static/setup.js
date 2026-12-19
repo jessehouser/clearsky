@@ -94,10 +94,11 @@ const Setup = {
     if (s === 'pin') return this.st.pin_set ? '<p>A Settings PIN is set. You can change it later in Settings → Security.</p>'
       : `<p>A PIN keeps Settings (accounts, cameras, this setup) from being changed by anyone at the screen. Optional.</p>
       <div class="srow"><input id="sPin1" class="inp" type="password" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits" autocomplete="new-password"><input id="sPin2" class="inp" type="password" inputmode="numeric" maxlength="8" placeholder="Repeat" autocomplete="new-password"></div>`;
-    if (s === 'network') return `<p>Your device: <b>${esc(v.client_ip || 'unknown')}</b></p>
+    if (s === 'network') return `<p class="muted" style="margin-top:0">${esc(APP_NAME())} does <b>not</b> serve or expose your hub to the internet on its own — it only listens on your local machine. This is a LAN-only safety check in case you later expose it via a reverse proxy, tunnel, or port-forwarding.</p>
+      <p>Your device: <b>${esc(v.client_ip || 'unknown')}</b></p>
       ${v.netguard_locked ? `<p>Set by HUB_NETGUARD on the server: <b>${esc(v.netguard)}</b></p>` : `<div class="sopts">
-      <button class="sopt ${v.netguard !== 'off' ? 'on' : ''}" data-ng="lan"><b>Home network only</b><span>Recommended. Devices outside your home network get a "home network only" page.</span></button>
-      <button class="sopt ${v.netguard === 'off' ? 'on' : ''}" data-ng="off"><b>Anyone who can reach it</b><span>Only if something else (a VPN or a proxy with sign-in) already protects it.</span></button></div>`}`;
+      <button class="sopt ${v.netguard !== 'off' ? 'on' : ''}" data-ng="lan"><b>Home network only</b><span>Recommended. Blocks requests from outside your local network if the hub is ever exposed through a proxy, tunnel, or port-forwarding.</span></button>
+      <button class="sopt ${v.netguard === 'off' ? 'on' : ''}" data-ng="off"><b>Anyone who can reach it</b><span>Turns off the LAN-only check. Only pick this if something else (a VPN or a proxy with sign-in) already protects it.</span></button></div>`}`;
     if (s === 'screens') { const t = v.tabs, P = { everything: 'Everything', organizer: 'Family organizer', calendar: 'Calendar only', cameras: 'Cameras kiosk' };
       return `<div class="schips">${Object.keys(v.presets).map(k => `<button class="btn sm" data-pre="${k}">${P[k] || k}</button>`).join('')}</div>
         <div class="stabs">${t.order.map(id => { const on = !t.hidden.includes(id), lab = (v.registry.find(r => r[0] === id) || [id, id])[1];

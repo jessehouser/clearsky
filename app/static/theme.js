@@ -77,7 +77,12 @@ const Theme = (() => {
   }
 
   const PHASE_TIME = { dawn: -5, morning: 120, midday: 'noon', golden: -60, dusk: 22, night: 'midnight' };
-  let preview = null, cur = null, sun = { rise: 7 * 60 + 20, set: 16 * 60 + 55 }, kind = 'clear', anim = true, timer = null;
+  let preview = null, cur = null, sun = { rise: 7 * 60 + 20, set: 16 * 60 + 55 }, kind = 'clear', anim = true, timer = null, lightningTimer = null;
+  const isGlass = () => (document.documentElement.dataset.theme || 'glass') === 'glass';
+  function stopTimers() {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (lightningTimer) { clearTimeout(lightningTimer); lightningTimer = null; }
+  }
   try {
     const q = new URLSearchParams(location.search).get('theme');
     if (q) { const [p, w] = q.toLowerCase().split('-'); preview = { p, w: w ? ({ sunny: 'clear', cloudy: 'partly', drizzle: 'rain', thunder: 'storm', thunderstorm: 'storm' }[w] || w) : null }; }
@@ -91,6 +96,7 @@ const Theme = (() => {
     return p === 'dawn' || p === 'morning' ? sun.rise + v : sun.set + v;
   }
   function apply(instant) {
+    if (!isGlass()) { setAnim(anim); return; }
     let m = mins(new Date()), k = kind;
     if (preview) { const pm = previewMinutes(preview.p); if (pm != null) m = pm; if (preview.w && W[preview.w]) k = preview.w; }
     const t = compute(m, sun.rise, sun.set, k); cur = t;
@@ -108,22 +114,40 @@ const Theme = (() => {
   }
   function setAnim(on) {
     anim = on !== false; const b = document.body; if (!b) return;
+    const glass = isGlass();
     const dimmed = !document.getElementById('dim')?.classList.contains('hidden');
-    b.classList.toggle('noanim', !anim || reduced() || dimmed || document.hidden);
+    const active = glass && anim && !reduced() && !dimmed && !document.hidden;
+    b.classList.toggle('noanim', !active);
+    if (!glass) {
+      stopTimers();
+      for (const c of ['clouds', 'rain', 'snow', 'fog', 'storm']) b.classList.remove('wx-' + c);
+      document.querySelector('.wxl.flash')?.classList.remove('on');
+      return;
+    }
+    if (!timer) timer = setInterval(() => apply(false), 60000);
+    if (active && !lightningTimer) lightningTimer = setTimeout(lightning, 20000);
+    else if (!active && lightningTimer) { clearTimeout(lightningTimer); lightningTimer = null; }
   }
   function lightning() {
+    lightningTimer = null;
+    if (!isGlass() || !anim || reduced() || document.hidden) return;
     const el = document.querySelector('.wxl.flash');
-    if (el && document.body.classList.contains('wx-storm') && !document.body.classList.contains('noanim') && !reduced()) { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
-    setTimeout(lightning, 25000 + Math.random() * 50000);
+    if (el && document.body.classList.contains('wx-storm') && !document.body.classList.contains('noanim')) { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
+    lightningTimer = setTimeout(lightning, 25000 + Math.random() * 50000);
+  }
+  function sync(on) {
+    if (on !== undefined) anim = on !== false;
+    if (new URLSearchParams(location.search).get('anim') === '0') anim = false;
+    if (isGlass()) apply(true);
+    else setAnim(anim);
   }
   return {
-    get current() { return cur; }, compute, wxKind, P, W,
+    get current() { return cur; }, get active() { return isGlass() && anim; }, compute, wxKind, P, W,
     start(settings) {
       anim = settings?.theme_anim !== false; if (new URLSearchParams(location.search).get('anim') === '0') anim = false;
-      apply(true); clearInterval(timer); timer = setInterval(() => apply(false), 60000);
+      if (isGlass()) apply(true); else setAnim(anim);
       document.addEventListener('visibilitychange', () => setAnim(anim));
       new MutationObserver(() => setAnim(anim)).observe(document.getElementById('dim'), { attributes: true, attributeFilter: ['class'] });
-      setTimeout(lightning, 20000);
     },
     weather(w) { // from /api/weather (open-meteo)
       try {
@@ -132,8 +156,9 @@ const Theme = (() => {
         if (w.daily.sunrise?.[i]) sun = { rise: tm(w.daily.sunrise[i]), set: tm(w.daily.sunset[i]) };
         kind = wxKind(w.current.weather_code);
       } catch (e) {}
-      apply(false);
+      if (isGlass()) apply(false);
     },
     setAnim(on) { setAnim(on); },
+    sync(on) { sync(on); },
   };
 })();

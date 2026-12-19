@@ -11,7 +11,7 @@ log = logging.getLogger('hub.setup')
 router = APIRouter(prefix='/api/setup')
 LEGACY_TOKEN_FILE = os.path.join(os.path.dirname(config.DB_FILE) or '.', 'setup-token')
 STEPS = ['welcome', 'household', 'time', 'weather', 'members', 'pin', 'network', 'screens', 'theme', 'finish']
-UI_THEMES = ('glass', 'flat', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
+UI_THEMES = ('glass', 'flat', 'flat-light', 'paper', 'terminal', 'pipboy', 'contrast', 'freighter')
 COLOR_RE = re.compile(r'#[0-9a-fA-F]{6}')
 
 def needed():
