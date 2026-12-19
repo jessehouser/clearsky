@@ -643,7 +643,7 @@ const Chores = {
           : `<div class="check" data-done="${c.id}" data-odue="${esc(c.due_date || '')}" title="Mark done">${I.check}</div>` + '';
         const canMiss = !mg && (c.status === 'today' || c.status === 'overdue');
         const missBtn = canMiss ? `<button class="misstop" data-missed="${c.id}" data-odue="${esc(c.due_date || '')}" title="Mark missed" aria-label="Mark ${esc(c.title)} missed">${I.missedx}</button>` : '';
-        return `<div class="chore ${c.status}${canMiss ? ' hasmiss' : ''}">${missBtn}${actions}${mg ? avStack(c.members) : `<div class="whobtn" data-assign="${c.id}" data-odue="${esc(c.due_date || '')}" role="button" aria-label="Assign ${esc(c.title)}" title="Assign">${avStack(c.members)}<span class="whoplus">${I.person}</span></div>`}
+        return `<div class="chore ${c.status}${canMiss ? ' hasmiss' : ''}">${missBtn}${actions}${avStack(c.members)}
           <div class="body" data-editchore="${c.id}"><div class="title">${esc(c.icon || '')} ${esc(c.title)}</div><div class="sub">${due ? `<span>${c.status === 'missed' ? due : '📅 ' + due}</span>` : ''}<span>🔁 ${esc(rec)}</span><span>⭐ ${c.points}${(c.members || []).length > 1 ? ` · ${fmtPts(c.points / c.members.length)} each` : ''}</span>${c.rotate ? '<span>🔄 rotates</span>' : ''}${(c.members || []).length ? `<span class="who">${esc(namesOf(c.members))}</span>` : ''}</div></div></div>`; }).join('') + '</div>';
     }
     if (Chores.view === 'history') html = Chores.historyHtml(today);
@@ -689,13 +689,6 @@ const Chores = {
       paint(); setTimeout(() => $('#dpOk', m).focus(), 100);
     });
   },
-  async assign(id, date) {
-    const c = Chores.list.find(x => x.id === id && (!date || x.due_date === date)); if (!c) return;
-    const ids = await Chores.pickDoers(c, 'assign'); if (!ids) return;
-    try { await PUT(`/api/chores/${id}/assignees`, { member_ids: ids }); } catch (x) { return fail(x); }
-    toast(ids.length ? `Assigned to ${namesOf(ids.map(memberById).filter(Boolean))} · ${c.title}` : `Set to Anyone · ${c.title}`);
-    Chores.load();
-  },
   async done(id, date) {
     const c = Chores.list.find(x => x.id === id && (!date || x.due_date === date)); if (!c) return; const ids = S.members.length ? await Chores.pickDoers(c) : []; if (!ids) return;
     const team = ids.map(memberById).filter(Boolean), shared = team.length > 1, who = ids[0] || null;
@@ -737,11 +730,11 @@ const Chores = {
       <div class="field"><label>Notes</label><textarea class="inp" id="chNotes">${esc(c.notes || '')}</textarea></div></div>
       <div class="mfoot">${isNew ? '' : '<button class="btn danger" id="chDel">Delete</button>'}<div class="grow"></div><button class="btn" data-close>Cancel</button><button class="btn primary" id="chSave">Save</button></div>`);
     const st = { icon: c.icon, member_ids: [...(c.member_ids || (c.member_id ? [c.member_id] : []))], points: c.points, recurrence: c.recurrence, weekdays: [...c.weekdays], interval_days: c.interval_days, rotate: c.rotate };
-    const sync = () => { $('.rw', m).classList.toggle('hidden', st.recurrence !== 'weekly'); $('.rc', m).classList.toggle('hidden', st.recurrence !== 'custom'); $('.rr', m).classList.toggle('hidden', st.recurrence === 'none'); };
+    const sync = () => { $('.rw', m).classList.toggle('hidden', st.recurrence !== 'weekly'); $('.rc', m).classList.toggle('hidden', st.recurrence !== 'custom'); const canRot = st.recurrence !== 'none' && st.member_ids.length === 1; $('.rr', m).classList.toggle('hidden', !canRot); if (!canRot && st.rotate) { st.rotate = 0; $$('#chRot [data-rot]', m).forEach(x => x.classList.toggle('on', x.dataset.rot === '0')); } };
     const one = (sel, attr, key, conv = v => v) => $$(sel + ' [data-' + attr + ']', m).forEach(b => b.onclick = () => { $$(sel + ' [data-' + attr + ']', m).forEach(x => x.classList.toggle('on', x === b)); st[key] = conv(b.dataset[attr]); sync(); });
     one('#chI', 'i', 'icon'); one('#chP', 'p', 'points', Number);
     const shareHint = () => { const n = st.member_ids.length; $('#chShare', m).textContent = n > 1 ? `Shared by ${n}: ${fmtPts(st.points / n)} pts each (${st.points} total)` : ''; $$('#chM [data-m]', m).forEach(b => { const id = b.dataset.m ? +b.dataset.m : null; const on = id ? st.member_ids.includes(id) : !st.member_ids.length; b.classList.toggle('on', on); if (id) b.setAttribute('aria-pressed', on); }); };
-    $$('#chM [data-m]', m).forEach(b => b.onclick = () => { const id = b.dataset.m ? +b.dataset.m : null; st.member_ids = id ? (st.member_ids.includes(id) ? st.member_ids.filter(x => x !== id) : [...st.member_ids, id]) : []; shareHint(); });
+    $$('#chM [data-m]', m).forEach(b => b.onclick = () => { const id = b.dataset.m ? +b.dataset.m : null; st.member_ids = id ? (st.member_ids.includes(id) ? st.member_ids.filter(x => x !== id) : [...st.member_ids, id]) : []; shareHint(); sync(); });
     $$('#chP [data-p]', m).forEach(b => b.addEventListener('click', () => setTimeout(shareHint, 0))); shareHint(); one('#chR', 'r', 'recurrence'); one('#chN', 'n', 'interval_days', Number); one('#chRot', 'rot', 'rotate', Number);
     $$('#chW [data-w]', m).forEach(b => b.onclick = () => { const w = +b.dataset.w; st.weekdays = st.weekdays.includes(w) ? st.weekdays.filter(x => x !== w) : [...st.weekdays, w].sort(); b.classList.toggle('on'); });
     sync(); if (isNew) setTimeout(() => $('#chT', m).focus(), 150);
@@ -1421,7 +1414,7 @@ const Settings = {
 /* ---------- global taps ---------- */
 document.addEventListener('click', async e => {
   if (e.target.closest('#modalRoot') && !e.target.closest('[data-ev],[data-recipe]')) return;
-  const t = e.target.closest('[data-tab],[data-action],[data-calview],[data-ev],[data-day],[data-slot],[data-done],[data-assign],[data-missed],[data-unmiss],[data-editchore],[data-undo],[data-chf],[data-msub],[data-meal],[data-recipe],[data-grodel],[data-gro],[data-cam]');
+  const t = e.target.closest('[data-tab],[data-action],[data-calview],[data-ev],[data-day],[data-slot],[data-done],[data-missed],[data-unmiss],[data-editchore],[data-undo],[data-chf],[data-msub],[data-meal],[data-recipe],[data-grodel],[data-gro],[data-cam]');
   if (!t) return; const d = t.dataset;
   try {
     if (d.tab) { if (d.tab === 'settings' && d.scat) Settings.cat = Settings.resolve(d.scat); return go(d.tab); }
@@ -1432,7 +1425,6 @@ document.addEventListener('click', async e => {
     if (d.done && S.tab === 'chores') return Chores.done(+d.done, d.odue);
     if (d.missed && S.tab === 'chores') return Chores.missed(+d.missed, d.odue);
     if (d.unmiss) { await POST('/api/chores/undo/' + d.unmiss); return Chores.load(); }
-    if (d.assign && S.tab === 'chores') return Chores.assign(+d.assign, d.odue);
     if (d.editchore) return Chores.edit(Chores.list.find(c => c.id === +d.editchore));
     if (d.undo) { t.disabled = true; await POST('/api/chores/undo/' + d.undo); toast('↩ Restored to To do'); return Chores.load(); }
     if (d.chf !== undefined) { Chores.filter = +d.chf; return Chores.load(); }

@@ -591,7 +591,7 @@ def _chore_fields(b):
     mids = b.get('member_ids')
     if mids is None: mids = [b['member_id']] if b.get('member_id') else []
     return (b['title'], b.get('notes', ''), (int(mids[0]) if mids else None), b.get('due_date') or today().isoformat(), b.get('recurrence', 'none'),
-            int(b.get('interval_days') or 1), wd, int(b.get('points') or 1), 1 if b.get('rotate') else 0, b.get('icon', ''))
+            int(b.get('interval_days') or 1), wd, int(b.get('points') or 1), 1 if (b.get('rotate') and len(mids) == 1) else 0, b.get('icon', ''))
 
 @app.post('/api/chores')
 async def add_chore(req: Request):
@@ -659,10 +659,12 @@ def _complete_chore(cid, b, status):
     for i in team: db.x('INSERT OR REPLACE INTO chore_log_share(log_id, member_id, points) VALUES(?,?,?)', (lid, i, each))
     if (c.get('recurrence') or 'none') == 'none':
         db.x('UPDATE chores SET active=0 WHERE id=?', (cid,))
-    elif c['rotate'] and len(assigned) < 2:
+    elif c['rotate'] and len(assigned) == 1:
         ids = [m['id'] for m in members()]
-        if c['member_id'] in ids:
-            db.x('UPDATE chores SET member_id=? WHERE id=?', (ids[(ids.index(c['member_id']) + 1) % len(ids)], cid))
+        cur = assigned[0]
+        if cur in ids:
+            nxt = ids[(ids.index(cur) + 1) % len(ids)]
+            _set_assignees(cid, {'member_ids': [nxt]})
     return {'ok': True, 'id': lid}
 
 @app.post('/api/chores/{cid}/done')
@@ -685,7 +687,7 @@ def undo_chore(lid: int):
     elif c and c['rotate'] and l['prev_member_id'] is not None:
         latest = db.q1('SELECT id FROM chore_log WHERE chore_id=? ORDER BY done_at DESC LIMIT 1', (l['chore_id'],))
         if latest and latest['id'] == lid:
-            db.x('UPDATE chores SET member_id=? WHERE id=?', (l['prev_member_id'], l['chore_id']))
+            _set_assignees(l['chore_id'], {'member_ids': [l['prev_member_id']]})
     db.x('DELETE FROM chore_log_share WHERE log_id=?', (lid,)); db.x('DELETE FROM chore_log WHERE id=?', (lid,)); return {'ok': True}
 
 @app.get('/api/chores/history')

@@ -87,6 +87,7 @@ def init():
             for t, pr, req in SEED_PROMPTS:
                 db.x("UPDATE rewards SET detail_prompt=?, detail_required=? WHERE title=? AND COALESCE(detail_prompt,'')=''", (pr, req, t))
             st['prompts_seeded'] = True
+        _sanitize_floor(st, cfg())
         save_state(st)
 
 # ---------- week math ----------
@@ -100,10 +101,29 @@ def next_close_after(t, c=None):
             if cand > t: return cand
     raise RuntimeError('no close instant')
 
+def _sanitize_floor(st, c=None):
+    """A manual early-close floor is only valid to skip an imminent (<48h) scheduled close right after open_start."""
+    if not st.get('floor') or not st.get('open_start'): return False
+    c = c or cfg(); S = P(st['open_start'])
+    base = max([S] + ([P(st['changed_at'])] if st.get('changed_at') else []))
+    first = next_close_after(base, c)
+    try: fl = P(st['floor'])
+    except Exception: st.pop('floor', None); return True
+    if fl <= base or fl > first or (first - S) >= dt.timedelta(days=2):
+        st.pop('floor', None); return True
+    return False
+
 def open_window(st=None, c=None):
     st = st or state(); c = c or cfg(); S = P(st['open_start'])
-    floor = max([S] + [P(st[k]) for k in ('changed_at', 'floor') if st.get(k)])
-    return S, next_close_after(floor, c)
+    base = max([S] + ([P(st['changed_at'])] if st.get('changed_at') else []))
+    first = next_close_after(base, c)
+    fl = None
+    if st.get('floor'):
+        try: fl = P(st['floor'])
+        except Exception: fl = None
+    if fl and fl > base and fl <= first and (first - S) < dt.timedelta(days=2):
+        return S, next_close_after(fl, c)
+    return S, first
 
 def credits(S, E):
     """{member_id: [points, chores_done]} for done credits with done_at in [S, E)."""
@@ -155,7 +175,12 @@ def close_due():
         for _ in range(600):
             S, E = open_window(st, c)
             if E > t: break
-            closed.append(close_week(S, E, 'auto', c)); st['open_start'] = E.isoformat(timespec='seconds'); save_state(st)
+            closed.append(close_week(S, E, 'auto', c)); st['open_start'] = E.isoformat(timespec='seconds')
+            if st.get('floor'):
+                try:
+                    if P(st['floor']) <= E: st.pop('floor', None)
+                except Exception: st.pop('floor', None)
+            save_state(st)
     return closed
 
 async def _loop():
@@ -275,7 +300,7 @@ async def put_settings(req: Request):
             except Exception: mp = -1
             need(0 <= mp <= 1000, 'Minimum points must be 0-1000'); c['min_points'] = mp
         db.set_setting('rewards_cfg', c)
-        st = state(); st['changed_at'] = now().isoformat(timespec='seconds'); save_state(st)  # open week re-targets: next close after max(open_start, now)
+        st = state(); st['changed_at'] = now().isoformat(timespec='seconds'); st.pop('floor', None); save_state(st)  # open week re-targets: next close after max(open_start, now)
         close_due()
     return get_state()
 
@@ -302,7 +327,9 @@ async def close_now(req: Request):
         close_due(); st = state(); c = cfg(); S, E = open_window(st, c); t = now()
         need(t > S, 'Nothing to close yet', 409)
         wid = close_week(S, t, 'manual', c)
-        st['open_start'] = t.isoformat(timespec='seconds'); st['floor'] = E.isoformat(timespec='seconds')  # skip the scheduled close this early close replaces
+        st['open_start'] = t.isoformat(timespec='seconds')
+        if (E - t) < dt.timedelta(days=2): st['floor'] = E.isoformat(timespec='seconds')  # skip only an imminent scheduled close
+        else: st.pop('floor', None)
         save_state(st)
     return {'ok': True, 'week_id': wid}
 
