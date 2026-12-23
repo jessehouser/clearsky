@@ -1,5 +1,7 @@
 # Clearsky
 
+**Version 1.0**: the first major release.
+
 **A self-hosted family calendar and home dashboard for the kitchen wall.** One web app for the shared calendar, chores and
 rewards, meal planning, timers, cameras, weather radar and music. Touch-first, it runs on a wall display, a tablet or a phone,
 and everything stays on your own network.
@@ -9,13 +11,13 @@ and everything stays on your own network.
 
 ## Highlights
 
-- **Calendar**: Google Calendar (two-way), plus read-only iCloud, CalDAV and iCal links, with Month, Week, Day and Agenda views
-- **Chores and rewards**: assignments and rotations, points, weekly winners and reward picks; completion is celebrated, nothing is punished
-- **Meals**: week plan, recipes (import from a link), meal prep, groceries and kitchen timers
+- **Calendar**: works locally out of the box with no external account (events are stored in the hub's own SQLite database), plus optional Google Calendar (two-way) and read-only iCloud, CalDAV and ICS links, with Month, Week, Day and Agenda views
+- **Chores and rewards**: chores start unassigned (Anyone) and can be given to one or more people or rotated through the household; points, weekly winners and reward picks; a subtle completion celebration by default, with the full confetti reserved for the weekly winner fanfare; completion is rewarded, missed chores are never punished
+- **Meals**: week plan with per-person meals (assign each meal to a household member or Everyone), Breakfast / Lunch / Dinner / Snack slots you can turn on or off, recipes (import from a link), groceries and kitchen timers
 - **Cameras**: Frigate, RTSP (through the optional bundled go2rtc), MJPEG and snapshot URLs, with configurable layouts
 - **Weather**: forecast, NEXRAD radar loop and NWS warnings, cached on the server
-- **Music**: Plex, Jellyfin, Home Assistant speakers and Spotify, with a mini player that never covers your content
-- **Made for the wall**: seven themes, UI scale, on-screen keyboard, tabs you can reorder or hide, optional PIN, and no device sniffing
+- **Media**: Plex, Jellyfin, Home Assistant speakers and Spotify, with a mini player that never covers your content. Plex and Jellyfin show a tab for each library you choose (Music, Movies, TV Shows with Shows → Seasons → Episodes, Music Videos, Photos), and Spotify playlists can be favorited, hidden and sorted manually or by last played
+- **Made for the wall**: eight themes, optional automatic sunrise/sunset light/dark switching, UI scale from 50% to 150%, on-screen keyboard, tabs you can reorder or hide, optional PIN, and no device sniffing
 - **Yours**: one SQLite database in one folder, secrets encrypted at rest, JSON backup and restore, home-network-only access by default
 
 <table>
@@ -28,7 +30,13 @@ and everything stays on your own network.
 
 ## Themes
 
-Pick one in Settings → Appearance. Each theme restyles the whole app.
+There are eight themes. Pick one in Settings → Appearance. Each theme restyles the whole app.
+
+Liquid Glass, Flat, Flat Light, Paper, Ship Terminal, Wasteland, Freighter and High Contrast. Liquid Glass can be resource-intensive on slower devices, and the animated weather effects only run on Liquid Glass.
+
+**Auto sunrise/sunset switching** (Settings → Appearance, off by default) switches between a day theme and a night theme at your local sunrise and sunset (7:00 AM / 7:00 PM if no location is set).
+
+**UI scale** (per device) can be set to Auto, 50%, 60%, 70%, 80%, 90%, 100%, 110%, 125% or 150%.
 
 <table>
 <tr>
@@ -41,7 +49,7 @@ Pick one in Settings → Appearance. Each theme restyles the whole app.
 <td align="center"><img src="docs/screenshots/themes/pipboy.png" alt="Wasteland"><br><sub>Wasteland</sub></td>
 <td align="center"><img src="docs/screenshots/themes/freighter.png" alt="Freighter"><br><sub>Freighter</sub></td>
 <td align="center"><img src="docs/screenshots/themes/contrast.png" alt="High Contrast"><br><sub>High Contrast</sub></td>
-<td></td>
+<td align="center"><sub>Flat Light</sub></td>
 </tr>
 </table>
 
@@ -64,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.s
 ```
 
 It installs Python 3.11+ and ffmpeg, creates a `clearsky` service user and a hardened `clearsky.service`, and prints the address.
-Open the address and the setup wizard walks you through household, members, location, an optional PIN, screens and theme.
+On first run the hub opens the setup wizard at `/setup` directly; no setup token is needed. The wizard walks you through household, members (with an emoji picker), location, an optional PIN, network access (with clear copy about the LAN-only safety guard), screens, theme, and switches for using the on-screen keyboard during and after setup.
 
 **Docker Compose** builds the image from this folder:
 
@@ -129,9 +137,9 @@ Options: `--port N`, `--with-nginx` (optional reverse proxy on :80), `--no-start
 
 | | | Guide |
 |---|---|---|
-| Calendar | Google Calendar (service account or sign-in), iCloud, CalDAV, iCal/ICS links | [Google](docs/integrations/google-calendar.md), [iCloud, CalDAV and links](docs/integrations/calendar-links.md) |
+| Calendar | Local calendar (built in, no account), Google Calendar (service account or sign-in), iCloud, CalDAV, iCal/ICS links | [Google](docs/integrations/google-calendar.md), [iCloud, CalDAV and links](docs/integrations/calendar-links.md) |
 | Cameras | Frigate, RTSP via go2rtc, MJPEG, snapshot URLs | [Frigate](docs/integrations/frigate.md), [RTSP and MJPEG](docs/integrations/cameras-rtsp.md) |
-| Music | Plex, Jellyfin, Home Assistant speakers, Spotify (Advanced) | [Plex](docs/integrations/plex.md), [Jellyfin](docs/integrations/jellyfin.md), [Home Assistant](docs/integrations/home-assistant.md), [Spotify](docs/integrations/spotify.md) |
+| Media | Plex, Jellyfin, Home Assistant speakers, Spotify (Advanced) | [Plex](docs/integrations/plex.md), [Jellyfin](docs/integrations/jellyfin.md), [Home Assistant](docs/integrations/home-assistant.md), [Spotify](docs/integrations/spotify.md) |
 | Weather | Open-Meteo forecast, NEXRAD radar, NWS warnings | no setup, just pick a location |
 
 Sign-ins are entered in Settings, stored encrypted, and never sent to the browser.
