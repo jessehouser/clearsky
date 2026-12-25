@@ -135,6 +135,12 @@ function modal(html, { wide = false, onClose, dialog = false } = {}) {
   bg.close = close; return bg;
 }
 const closeAllModals = () => $$('#modalRoot .modal-bg').forEach(m => m.close());
+// v=81: Escape closes the top regular modal (in-app confirm/alert/prompt dialogs handle Escape themselves in the capture phase)
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  const all = $$('#modalRoot .modal-bg'); const top = all[all.length - 1];
+  if (top && typeof top.close === 'function') { e.preventDefault(); top.close(); }
+});
 
 /* Shared in-app dialog helpers (v=73) — replace all native confirm/alert/prompt across Clearsky. */
 function uiConfirm(message, { title = 'Confirm', okLabel = 'Confirm', cancelLabel = 'Cancel', danger = false } = {}) {
@@ -565,7 +571,7 @@ const Cal = {
     }
     body.innerHTML = html + '</div>';
     // Safety pass: if any rendered pill cell still clips vertically, switch that cell cleanly to colored dots.
-    const cells = $('.mcell', body);
+    const cells = $$('.mcell', body);  // v=81: $ returns one element; the safety pass needs every cell
     cells.forEach((cell, idx) => {
       const evs = dayEvs[idx];
       if (!evs || !evs.length || cell.classList.contains('has-dots')) return;

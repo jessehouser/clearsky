@@ -11,20 +11,23 @@ and everything stays on your own network.
 
 ## Highlights
 
-- **Calendar**: works locally out of the box with no external account (events are stored in the hub's own SQLite database), plus optional Google Calendar (two-way) and read-only iCloud, CalDAV and ICS links, with Month, Week, Day and Agenda views
+- **Calendar**: works locally out of the box with no external account (events are stored in the hub's own SQLite database), plus optional Google Calendar (two-way) and read-only iCloud, CalDAV and ICS links, with Month, Week, Day and Agenda views. Microsoft 365 / Outlook sign-in is planned; until then, use Outlook's published iCal link
 - **Chores and rewards**: chores start unassigned (Anyone) and can be given to one or more people or rotated through the household; points, weekly winners and reward picks; a subtle completion celebration by default, with the full confetti reserved for the weekly winner fanfare; completion is rewarded, missed chores are never punished
 - **Meals**: week plan with per-person meals (assign each meal to a household member or Everyone), Breakfast / Lunch / Dinner / Snack slots you can turn on or off, recipes (import from a link), groceries and kitchen timers
 - **Cameras**: Frigate, RTSP (through the optional bundled go2rtc), MJPEG and snapshot URLs, with configurable layouts
 - **Weather**: forecast, NEXRAD radar loop and NWS warnings, cached on the server
-- **Media**: Plex, Jellyfin, Home Assistant speakers and Spotify, with a mini player that never covers your content. Plex and Jellyfin show a tab for each library you choose (Music, Movies, TV Shows with Shows → Seasons → Episodes, Music Videos, Photos), and Spotify playlists can be favorited, hidden and sorted manually or by last played
-- **Made for the wall**: eight themes, optional automatic sunrise/sunset light/dark switching, UI scale from 50% to 150%, on-screen keyboard, tabs you can reorder or hide, optional PIN, and no device sniffing
+- **Media**: Plex, Jellyfin, Home Assistant speakers and Spotify, with a compact one-row mini player that keeps the track title and volume visible and never covers your content. Starting a music video pauses the regular music and hides the music bar until the video is closed. Unmuting a camera in full screen lowers the music to 5% without stopping it, and the volume comes back when the last unmuted camera is muted or closed. Plex and Jellyfin show a tab for each library you choose (Music, Movies, TV Shows with Shows → Seasons → Episodes, Music Videos, Photos), and Spotify playlists can be favorited, hidden and sorted manually or by last played
+- **Made for the wall**: eight themes, optional automatic sunrise/sunset light/dark switching, UI scale from 50% to 150% (including 50%, 60% and 70%), on-screen keyboard, tabs you can reorder or hide, optional PIN, in-app confirm/alert/prompt dialogs (no native browser dialogs), and no device sniffing
 - **Yours**: one SQLite database in one folder, secrets encrypted at rest, JSON backup and restore, home-network-only access by default
 
 <table>
 <tr>
-<td width="33%"><img src="docs/screenshots/chores.png" alt="Chores and rewards"><br><sub>Chores and rewards</sub></td>
+<td width="33%"><img src="docs/screenshots/chores.png" alt="Chores"><br><sub>Chores</sub></td>
 <td width="33%"><img src="docs/screenshots/meals.png" alt="Meal plan"><br><sub>Meal plan</sub></td>
 <td width="33%"><img src="docs/screenshots/weather.png" alt="Weather radar"><br><sub>Weather radar</sub></td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/screenshots/rewards.png" alt="Rewards leaderboard"><br><sub>Weekly rewards leaderboard</sub></td>
 </tr>
 </table>
 
@@ -49,7 +52,7 @@ Liquid Glass, Flat, Flat Light, Paper, Ship Terminal, Wasteland, Freighter and H
 <td align="center"><img src="docs/screenshots/themes/pipboy.png" alt="Wasteland"><br><sub>Wasteland</sub></td>
 <td align="center"><img src="docs/screenshots/themes/freighter.png" alt="Freighter"><br><sub>Freighter</sub></td>
 <td align="center"><img src="docs/screenshots/themes/contrast.png" alt="High Contrast"><br><sub>High Contrast</sub></td>
-<td align="center"><sub>Flat Light</sub></td>
+<td align="center"><img src="docs/screenshots/themes/flat-light.png" alt="Flat Light"><br><sub>Flat Light</sub></td>
 </tr>
 </table>
 
@@ -97,7 +100,7 @@ CLEARSKY_IMAGE=ghcr.io/jessehouser/clearsky:main docker compose up -d --no-build
 curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade
 ```
 
-The database is snapshotted to `/var/lib/clearsky/backups` first, and your settings and data are kept.
+`--update` does the same thing. The database is snapshotted to `/var/lib/clearsky/backups` first, and your settings and data are kept.
 
 **Docker** (run from the compose folder):
 
@@ -122,7 +125,7 @@ Your settings and data stay in the `clearsky-data` volume; if the new version ch
 
 ```sh
 sudo bash install.sh                 # install or repair; safe to run again, never overwrites the config file or the key
-sudo bash install.sh --upgrade       # snapshot the database, update the app and packages, restart
+sudo bash install.sh --upgrade       # snapshot the database, update the app and packages, restart (--update is an alias)
 curl -fsSL https://raw.githubusercontent.com/jessehouser/clearsky/main/install.sh | sudo bash -s -- --upgrade
 ```
 
