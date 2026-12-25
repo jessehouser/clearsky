@@ -1506,7 +1506,7 @@ const Settings = {
       <div class="card" id="jfCard"><h3>Music (Jellyfin)</h3></div>
       <div class="card" id="haCard"><h3>Speakers (Home Assistant)</h3></div>
       <div class="card" id="spCard"><h3>Spotify</h3></div>
-      <div class="card" id="pinCard"><h3>Settings PIN</h3><p class="muted" style="margin-top:0">${s.pin_set ? 'A PIN protects this page.' : 'Optional: require a PIN to open Settings.'}</p><div class="row"><input class="inp nokb" type="password" inputmode="numeric" id="pinNew" placeholder="New PIN (blank = none)"><button class="btn" style="flex:none" id="pinSave">Set PIN</button></div></div>
+      <div class="card" id="pinCard"><h3>Settings PIN</h3><p class="muted" style="margin-top:0">${s.pin_set ? 'A PIN protects this page.' : 'Optional: require a PIN to open Settings.'}</p><div class="row"><input class="inp nokb" type="password" inputmode="numeric" id="pinNew" autocomplete="new-password" data-lpignore="true" placeholder="New PIN (blank = none)"><button class="btn" style="flex:none" id="pinSave">Set PIN</button></div></div>
     </div></div></section>`;
     Settings.wire(s); PlexLink.card(); JellyfinLink.card(); HaLink.card(); SpotifyLink.card();
   },
