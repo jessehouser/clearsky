@@ -724,7 +724,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => MiniC
 const MiniBar = {
   el: null,
   render() {
-    const t = window.Tabs && !Tabs.on('music') ? null : Now.cur;  // v=56: Music hidden = no mini player
+    const t = (window.Tabs && !Tabs.on('music')) || (typeof Vid !== 'undefined' && Vid.el) ? null : Now.cur;  // v=56: Music hidden = no mini player; v=80: hidden while a video is open
     if (!t) { this.el?.remove(); this.el = null; document.body.classList.remove('playing'); NowFull.close(); MiniClear.watch(); return; }
     if (!this.el) { this.el = document.createElement('div'); this.el.className = 'mini glass'; document.body.appendChild(this.el); }
     const playing = !Now.paused();
@@ -1908,7 +1908,6 @@ const Vid = {
   async open(key, list) {
     this.list = list.length ? list : [{ key }]; this.i = Math.max(0, this.list.findIndex(x => String(x.key) === String(key)));
     this.shuffleSrc = null;
-    if (!P.a.paused) P.a.pause(); // music pauses; mini player stays so it can be resumed
     if (!this.el) {
       this.el = document.createElement('div'); this.el.className = 'vidfull';
       this.el.innerHTML = `<video playsinline autoplay disablePictureInPicture controlslist="nodownload noplaybackrate noremoteplayback"></video><div class="vbar glass"></div>`;
@@ -1919,7 +1918,7 @@ const Vid = {
       try { v.disableRemotePlayback = true; } catch (e) {}
       v.controlsList && (v.controlsList.value = 'nodownload noplaybackrate noremoteplayback');
       v.volume = +(localStorage.getItem('hubVidVol') ?? .8);
-      v.addEventListener('play', () => { if (!P.a.paused) P.a.pause(); const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.pause; this.showUi(); Precip.check(); });
+      v.addEventListener('play', () => { Vid.takeOver(); const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.pause; this.showUi(); Precip.check(); });
       v.addEventListener('pause', () => { const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.play; this.clearHide(); Precip.check(); });
       v.addEventListener('ended', () => this.next(true));
       v.addEventListener('timeupdate', () => Scrub.draw(this.media));
@@ -1940,6 +1939,7 @@ const Vid = {
       this.bindPipDrag();
     }
     this.mode = 'full'; this.applyMode();
+    Vid.takeOver();  // v=80: stop regular music and hide the music bar so the video takes over
     this.go(this.i); Precip.check();
   },
   async teardown() {
@@ -1983,6 +1983,15 @@ const Vid = {
     const v = this.el && $('video', this.el); if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
     await this.teardown();
     this.el?.remove(); this.el = null; Precip.check();
+    MiniBar.render();  // v=80: music bar comes back once the video is closed
+  },
+  takeOver(keepGoing) {
+    // v=80: regular music stops (paused, queue kept) and its bar hides while a video is open
+    if (!P.a.paused) P.a.pause();
+    P.pausedByDim = false;
+    if (typeof Sp !== 'undefined' && Sp.playing) { Sp.pausedByDim = false; Sp.pauseForPlex(); }
+    if (typeof Ha !== 'undefined' && Ha.st && Ha.st.state === 'playing' && Now.src === 'ha') Ha.toggle();
+    if (!keepGoing) MiniBar.render();
   },
 };
 window.SpotifyLink = SpotifyLink; window.NowFull = NowFull; window.Now = Now; window.Sp = Sp; window.P = P; window.Vid = Vid; window.Music = Music; window.MiniBar = MiniBar;
@@ -2174,3 +2183,83 @@ document.addEventListener('pointerdown', e => { if (!Music._devOpen) return; con
 
 /* v=60: resume following a Home Assistant speaker after a reload */
 if (Now.src === 'ha') Ha.loadStatus().then(s => { if (s.linked) Ha.start(); });
+
+/* ================= v=80: camera sound ducks music to 5% (never pauses it) ================= */
+const CamDuck = {
+  LEVEL: 0.05,
+  cams: new Set(),     // camera <video> elements currently playing sound
+  saved: null,         // pre-duck volumes { plex, spotify, ha }, captured once when ducking starts
+  active() { return this.cams.size > 0; },
+  sync(v, id) {
+    if (!v) return;
+    const on = v.isConnected && !v.muted && !v.classList.contains('hidden');
+    if (on) this.cams.add(v); else this.cams.delete(v);
+    this.apply();
+  },
+  drop(v) { if (this.cams.delete(v)) this.apply(); },
+  clear() { if (this.cams.size) { this.cams.clear(); this.apply(); } },
+  prune() { for (const v of [...this.cams]) if (!v.isConnected || v.muted || v.classList.contains('hidden')) this.cams.delete(v); },
+  players() {
+    const out = [['plex', P]];
+    if (typeof Sp !== 'undefined') out.push(['spotify', Sp]);
+    if (typeof Ha !== 'undefined') out.push(['ha', Ha]);
+    return out;
+  },
+  apply() {
+    this.prune();
+    if (this.cams.size) {
+      if (!this.saved) { this.saved = {}; for (const [k, p] of this.players()) { try { this.saved[k] = +p.volume(); } catch (e) {} } }
+      for (const [k, p] of this.players()) this.out(k, p, Math.min(this.saved[k] ?? 1, this.LEVEL));
+    } else if (this.saved) {
+      const sv = this.saved; this.saved = null;
+      for (const [k, p] of this.players()) if (sv[k] != null && isFinite(sv[k])) this.out(k, p, sv[k]);
+    }
+  },
+  // set the audible volume without touching the user's saved preference (hubVol / hubSpVol)
+  out(k, p, v) {
+    v = Math.max(0, Math.min(1, +v));
+    try {
+      if (k === 'plex') { P.a.volume = v; return; }
+      if (k === 'ha') { Ha.setVolume(v); return; }
+      if (k === 'spotify') {
+        if (Sp.local && Sp.local() && Sp.sdk.player) { Sp.sdk.player.setVolume(v).catch(() => {}); return; }
+        if (Sp.mock) return;
+        if (!Sp.status?.connected) return;
+        clearTimeout(this._spT);
+        this._spT = setTimeout(() => { PUT('/api/spotify/player/volume?percent=' + Math.round(v * 100) + (Sp.device?.id ? '&device_id=' + encodeURIComponent(Sp.device.id) : '')).catch(() => {}); Sp._volAt = Date.now(); }, 300);
+      }
+    } catch (e) {}
+  },
+  // user moved the volume slider while ducked: remember it as the restore target, stay ducked unless set below 5%
+  userSet(src, v) {
+    if (!this.active() || !this.saved) return false;
+    this.saved[src] = Math.max(0, Math.min(1, +v));
+    const [, p] = this.players().find(([k]) => k === src) || [];
+    if (p) this.out(src, p, Math.min(this.saved[src], this.LEVEL));
+    return true;
+  },
+  shown(src, actual) { return this.active() && this.saved && this.saved[src] != null ? this.saved[src] : actual; },
+};
+window.CamDuck = CamDuck;
+// keep the slider showing the user's chosen volume while ducked
+(() => {
+  const wrap = (obj, src) => {
+    const ov = obj.volume, os = obj.setVolume;
+    obj.volume = function () { return CamDuck.shown(src, ov.apply(this, arguments)); };
+    obj.setVolume = function (v) {
+      const r = os.apply(this, arguments);  // persist the user's choice normally
+      if (CamDuck.active()) { CamDuck.userSet(src, v); }
+      return r;
+    };
+  };
+  wrap(P, 'plex');
+  if (typeof Ha !== 'undefined') wrap(Ha, 'ha');
+  if (typeof Sp !== 'undefined') {
+    wrap(Sp, 'spotify');
+    const vs = Sp.volSync;
+    if (vs) Sp.volSync = function () { if (CamDuck.active()) return; return vs.apply(this, arguments); };
+  }
+})();
+// a new song / resumed playback while a camera has sound stays ducked
+P.a.addEventListener('play', () => { if (CamDuck.active()) CamDuck.apply(); });
+P.a.addEventListener('loadeddata', () => { if (CamDuck.active()) CamDuck.apply(); });

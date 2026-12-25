@@ -1072,12 +1072,14 @@ const Cams = {
     const v = $('video', el), img = $('img', el), st = $('.st', el), snd = $('.camsnd', el);
     const main = cam.stream || cam.frigate || cam.id, sub = cam.sub || main;
     const showVid = () => { v.classList.remove('hidden'); img.classList.add('hidden'); if (snd) { snd.classList.remove('hidden'); setSnd(); } };
-    const showImg = () => { v.classList.add('hidden'); img.classList.remove('hidden'); if (snd) snd.classList.add('hidden'); };
+    const showImg = () => { v.classList.add('hidden'); img.classList.remove('hidden'); if (snd) snd.classList.add('hidden'); if (window.CamDuck) CamDuck.drop(v); };  // v=80: fell back to MJPEG/snapshot, no camera audio
     const setSnd = () => { if (snd) snd.textContent = v.muted ? '🔇 Sound off' : '🔊 Sound on'; };
     if (snd) {
       v.muted = !cam.audio; setSnd();
-      snd.onclick = e => { e.stopPropagation(); v.muted = !v.muted; setSnd(); v.play().catch(() => {}); };
-      if (cam.audio) setTimeout(() => { if (v.isConnected && v.paused && !v.classList.contains('hidden')) { v.muted = true; setSnd(); v.play().catch(() => {}); } }, 1500);
+      snd.onclick = e => { e.stopPropagation(); v.muted = !v.muted; setSnd(); v.play().catch(() => {}); if (window.CamDuck) CamDuck.sync(v, cam.id); };  // v=80: camera sound ducks music
+      if (cam.audio) setTimeout(() => { if (v.isConnected && v.paused && !v.classList.contains('hidden')) { v.muted = true; setSnd(); v.play().catch(() => {}); } if (window.CamDuck) CamDuck.sync(v, cam.id); }, 1500);
+      v.addEventListener('volumechange', () => { if (window.CamDuck) CamDuck.sync(v, cam.id); });
+      if (window.CamDuck) CamDuck.sync(v, cam.id);  // fullscreen opened with sound already on
     }
     const vid = (stream, fb) => { showVid(); Cams.stops.push(msePlayer(v, stream, fb)); };
     if (src === 'url') {  // custom LAN image/MJPEG URL, fetched server-side (no credentials allowed in it)
@@ -1097,7 +1099,7 @@ const Cams = {
     if (full || cam.tile === 'smooth') vid(full && cam.full !== 'sub' ? main : sub, () => { st.textContent = '● LIVE (MJPEG)'; toImg(); });  // main stream as real video via go2rtc MSE; falls back to MJPEG (e.g. H.265 cameras)
     else toImg();
   },
-  stopAll() { Cams.stops.forEach(s => s()); Cams.stops = []; },
+  stopAll() { Cams.stops.forEach(s => s()); Cams.stops = []; if (window.CamDuck) CamDuck.clear(); },  // v=80: camera streams stop -> restore music volume
   render() {
     const sig = JSON.stringify([S.settings.cameras, S.settings.camera_layout, S.settings.camera_mode]);
     const cams = S.settings.cameras || [], vis = cams.map((c, i) => ({ c, i })).filter(x => x.c.enabled !== false);

@@ -34,7 +34,7 @@ def test_flat_light_theme_setup_and_settings():
 
 def test_static_assets_v75_features():
     html = (ROOT / 'app/static/index.html').read_text()
-    assert '?v=79' in html
+    assert '?v=80' in html
     assert 'flat-light' in html
     assert '50|60|70|80|90|110|125|150' in html
     app_js = (ROOT / 'app/static/app.js').read_text()
