@@ -6,17 +6,18 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const S = { tab: 'calendar', settings: null, members: [], pin: sessionStorage.getItem('hubpin') || '', cleanup: null };
 
-async function api(method, url, body) {
+async function api(method, url, body, signal) {  // v=83: optional AbortSignal
   const o = { method, headers: {} };
   if (S.pin) o.headers['X-Hub-Pin'] = S.pin;
   if (body instanceof FormData) o.body = body;
   else if (body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+  if (signal) o.signal = signal;
   const r = await fetch(url, o);
   let j = null; try { j = await r.json(); } catch (e) {}
   if (!r.ok) throw new Error((j && j.detail) || `HTTP ${r.status}`);
   return j;
 }
-const GET = u => api('GET', u), POST = (u, b) => api('POST', u, b ?? {}), PUT = (u, b) => api('PUT', u, b), DEL = u => api('DELETE', u);
+const GET = (u, signal) => api('GET', u, undefined, signal), POST = (u, b) => api('POST', u, b ?? {}), PUT = (u, b) => api('PUT', u, b), DEL = u => api('DELETE', u);
 
 let toastT;
 function toast(msg, action, fn) {

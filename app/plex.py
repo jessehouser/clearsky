@@ -498,7 +498,7 @@ PROFILE = ('add-transcode-target(type=videoProfile&context=streaming&protocol=hl
            '+add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value=8)')
 
 @router.get('/vplay/{key}')
-async def vplay(key: int):
+async def vplay(key: int, request: Request):
     """Start an HLS h264/aac transcode; returns a hub-relative playlist URL (no token)."""
     s = need(); sess = uuid.uuid4().hex
     params = {'path': f'/library/metadata/{key}', 'mediaIndex': 0, 'partIndex': 0, 'protocol': 'hls', 'fastSeek': 1,
@@ -508,6 +508,10 @@ async def vplay(key: int):
     h = hdrs(s)
     d = await client.get(s['url'] + '/video/:/transcode/universal/decision', params=params, headers=h)
     if d.status_code >= 400: raise HTTPException(502, f'Plex transcode decision failed ({d.status_code})')
+    if await request.is_disconnected():  # v=83: client closed the video while the transcode was starting; stop it now
+        try: await client.get(s['url'] + '/video/:/transcode/universal/stop', params={'session': sess}, headers=hdrs(s))
+        except Exception: pass
+        return Response(status_code=499)
     return {'url': '/api/plex/hls/start.m3u8?' + urllib.parse.urlencode(params), 'session': sess}
 
 @router.get('/hls/{rest:path}')

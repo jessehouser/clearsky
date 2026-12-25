@@ -197,6 +197,7 @@ const Ha = {
     try { this.apply(await GET('/api/ha/state')); } catch (e) { return; }
     const now = this.cur?.key + '|' + this.st?.state + '|' + this.st?.shuffle + '|' + this.st?.repeat;
     if (Now.src === 'ha') { if (was !== now) MiniBar.render(); else Scrub.draw(); }
+    if (Now.src === 'ha' && this.st?.state === 'playing' && String(was).split('|')[1] !== 'playing' && typeof Vid !== 'undefined' && Vid.el) Vid.close();  // v=83: HA speaker started/resumed closes the music video
     if (S.tab === 'music' && Music.source === 'ha') Music.haNow();
     if (Now.src !== 'ha' && !(S.tab === 'music' && Music.source === 'ha')) this.halt();
   },
@@ -207,7 +208,8 @@ const Ha = {
   paused() { return this.st?.state !== 'playing'; },
   volume() { return this.st?.volume ?? 0.5; },
   async c(cmd, value, extra) { try { await POST('/api/ha/cmd', { cmd, value, ...(extra || {}) }); setTimeout(() => this.poll(), 500); } catch (e) { fail(e); } },
-  toggle() { if (this.st) this.st.state = this.paused() ? 'playing' : 'paused'; this.at = Date.now(); MiniBar.render(); return this.c('toggle'); },
+  toggle() { const wasPaused = this.paused(); if (this.st) this.st.state = wasPaused ? 'playing' : 'paused'; this.at = Date.now(); if (wasPaused && this.st) if (typeof Vid !== 'undefined' && Vid.el) Vid.close();  // v=83
+    MiniBar.render(); return this.c('toggle'); },
   next() { return this.c('next'); },
   prev() { return this.c('prev'); },
   stop() { this.c('stop'); this.cur = null; if (this.st) this.st.state = 'idle'; Now.set(P.cur ? 'plex' : (Sp.cur ? 'spotify' : 'plex')); MiniBar.render(); },
@@ -336,11 +338,13 @@ const Sp = {
       this.cur = st.track;
       this.duration = st.track.duration || 0;
       if (!this.seeking) this.progress = st.progress_ms || 0;
+      this._wasPlaying = this.playing;
+      if (!playing) this._vidPause = false;
       this.playing = playing;
       if (playing) {
         Now.set('spotify');
         if (!P.a.paused) P.a.pause();
-        if (typeof Vid !== 'undefined' && Vid.el) { const v = $('video', Vid.el); if (v && !v.paused) v.pause(); }
+        if (!this._wasPlaying && !this._vidPause && typeof Vid !== 'undefined' && Vid.el) Vid.close();  // v=83: Spotify newly started/resumed closes the music video
       }
     } else if (Now.src === 'spotify') {
       this.playing = false;
@@ -385,7 +389,7 @@ const Sp = {
       await this.cmd('PUT', '/api/spotify/player/play' + (this.device?.id ? '?device_id=' + encodeURIComponent(this.device.id) : ''), body);
       Now.set('spotify'); this.playing = true; this.pausedByDim = false;
       if (!P.a.paused) P.a.pause();
-      if (typeof Vid !== 'undefined' && Vid.el) { const v = $('video', Vid.el); if (v && !v.paused) v.pause(); }
+      if (typeof Vid !== 'undefined' && Vid.el) Vid.close();  // v=83: starting/resuming regular music closes the music video
       if (this.mock) {
         if (body?.uris?.[0]) {
           const i = Number(String(body.uris[0]).replace(/\D/g, '') || 0);
@@ -412,8 +416,9 @@ const Sp = {
   playUri(uri, offset) { return this.playContext({ context_uri: uri, offset }); },
   async toggle() {
     if (!this.cur && !this.mock) return this.poll();
-    if (this.mock) { this.playing = !this.playing; MiniBar.render(); NowFull.refresh(); return; }
+    if (this.mock) { this.playing = !this.playing; if (this.playing) if (typeof Vid !== 'undefined' && Vid.el) Vid.close(); MiniBar.render(); NowFull.refresh(); return; }
     try {
+      if (!this.playing) { this._vidPause = false; if (typeof Vid !== 'undefined' && Vid.el) Vid.close(); }  // v=83: resuming Spotify closes the music video
       if (this.playing) await this.cmd('PUT', '/api/spotify/player/pause');
       else await this.cmd('PUT', '/api/spotify/player/play');
       this.playing = !this.playing; MiniBar.render(); NowFull.refresh(); setTimeout(() => this.poll(), 400);
@@ -463,7 +468,7 @@ const Sp = {
     if (this.playing) { this.pausedByDim = true; this.playing = false; if (!this.mock) this.cmd('PUT', '/api/spotify/player/pause').catch(() => {}); MiniBar.render(); }
   },
   resumeFromDim() {
-    if (this.pausedByDim) { this.pausedByDim = false; this.playing = true; if (!this.mock) this.cmd('PUT', '/api/spotify/player/play').catch(() => {}); MiniBar.render(); }
+    if (this.pausedByDim) { this.pausedByDim = false; this.playing = true; this._vidPause = false; if (typeof Vid !== 'undefined' && Vid.el) Vid.close(); if (!this.mock) this.cmd('PUT', '/api/spotify/player/play').catch(() => {}); MiniBar.render(); }
   },
   async transfer(id, play = true) {
     if (this.mock) {
@@ -553,13 +558,15 @@ Object.assign(Sp, {
     const was = this.cur && this.cur.key;
     this.cur = this.sdkTrack(t); this.duration = st.duration || t.duration_ms || 0;
     this.sdk.pos = st.position || 0; this.sdk.at = Date.now(); if (!this.seeking) this.progress = this.sdk.pos;
+    if (st.paused) this._vidPause = false;
     this.playing = !st.paused; this.shuffle = !!st.shuffle; this.repeat = ['off', 'all', 'one'][st.repeat_mode] || 'off';
     this.remote = null; if (this.sdk.id) this.device = { ...(this.device || {}), id: this.sdk.id, name: this.deviceName(), active: true };
     if (this.playing) {
       Now.set('spotify');
       if (!P.a.paused) P.a.pause();
-      if (typeof Vid !== 'undefined' && Vid.el) { const v = $('video', Vid.el); if (v && !v.paused) v.pause(); }
+      if (!this._wasSdkPlaying && !this._vidPause && typeof Vid !== 'undefined' && Vid.el) Vid.close();  // v=83: Spotify newly started/resumed closes the music video
     }
+    this._wasSdkPlaying = this.playing;
     if (Now.src === 'spotify') { if (this.cur.key !== was) MiniBar.render(); else { MiniBar.progress(); NowFull.refresh(); } }
   },
 });
@@ -604,7 +611,7 @@ Object.assign(Sp, {
     this._stopped = false;
     return o.playContext.call(this, body, again);
   };
-  Sp.toggle = function () { if (!this.local()) return o.toggle.apply(this, arguments); this.activate(); if (!this.cur) return; this.playing = !this.playing; MiniBar.render(); NowFull.refresh(); pl().togglePlay().catch(fail); };
+  Sp.toggle = function () { if (!this.local()) return o.toggle.apply(this, arguments); this.activate(); if (!this.cur) return; this.playing = !this.playing; if (this.playing) { this._vidPause = false; if (typeof Vid !== 'undefined' && Vid.el) Vid.close(); } MiniBar.render(); NowFull.refresh(); pl().togglePlay().catch(fail); };
   Sp.next = function () { if (!this.local()) return o.next.apply(this, arguments); pl().nextTrack().catch(fail); };
   Sp.prev = function () { if (!this.local()) return o.prev.apply(this, arguments); if (this.posTime() > 4) return this.seek(0); pl().previousTrack().catch(fail); };
   Sp.seek = function (sec) { if (!this.local()) return o.seek.apply(this, arguments); sec = Math.max(0, sec || 0); this.progress = sec * 1000; this.sdk.pos = this.progress; this.sdk.at = Date.now(); pl().seek(Math.round(sec * 1000)).catch(fail); };
@@ -613,7 +620,7 @@ Object.assign(Sp, {
   Sp.stop = function () { if (!this.local()) return o.stop.apply(this, arguments); this.playing = false; this.pausedByDim = false; pl().pause().catch(() => {}); this.cur = null; this.queue = []; if (Now.src === 'spotify') Now.set(P.cur ? 'plex' : 'spotify'); MiniBar.render(); Music.markNow(); };
   Sp.pauseForPlex = function () { if (!this.local()) return o.pauseForPlex.apply(this, arguments); if (this.playing) { this.playing = false; pl().pause().catch(() => {}); } };
   Sp.pauseForDim = function () { if (!this.local()) return o.pauseForDim.apply(this, arguments); if (this.playing) { this.pausedByDim = true; this.playing = false; pl().pause().catch(() => {}); MiniBar.render(); } };
-  Sp.resumeFromDim = function () { if (!this.local()) return o.resumeFromDim.apply(this, arguments); if (this.pausedByDim) { this.pausedByDim = false; this.playing = true; pl().resume().catch(() => {}); MiniBar.render(); } };
+  Sp.resumeFromDim = function () { if (!this.local()) return o.resumeFromDim.apply(this, arguments); if (this.pausedByDim) { this.pausedByDim = false; this.playing = true; this._vidPause = false; if (typeof Vid !== 'undefined' && Vid.el) Vid.close(); pl().resume().catch(() => {}); MiniBar.render(); } };
   Sp.poll = async function () {
     if (window.Tabs && !Tabs.on('music')) return;
     if (!this.local()) return o.poll.apply(this, arguments);
@@ -1767,7 +1774,7 @@ document.addEventListener('click', async e => {
 P.a.addEventListener('play', () => {
   if (typeof Now !== 'undefined') Now.set('plex');
   if (typeof Sp !== 'undefined') Sp.pauseForPlex();
-  if (typeof Vid !== 'undefined' && Vid.el) { const v = $('video', Vid.el); if (v && !v.paused) v.pause(); }
+  if (typeof Vid !== 'undefined' && Vid.el) Vid.close();  // v=83: starting/resuming regular music closes the music video
   Music.npRefresh();
 });
 P.a.addEventListener('pause', () => Music.npRefresh());
@@ -1777,7 +1784,7 @@ P.a.addEventListener('loadstart', () => Music.npRefresh());
 let hlsLoading = null;
 const loadHls = () => window.Hls ? Promise.resolve() : (hlsLoading ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/hls.min.js?v=1.5.20'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }));
 const Vid = {
-  el: null, hls: null, session: null, list: [], i: 0, mode: 'full', corner: localStorage.getItem('hubPipCorner') || 'br',
+  el: null, hls: null, session: null, seq: 0, ac: null, list: [], i: 0, mode: 'full', corner: localStorage.getItem('hubPipCorner') || 'br',  // v=83: seq/ac = monotonic load token + AbortController
   isOpen() { return !!this.el; },
   isFull() { return !!(this.el && this.mode !== 'pip'); },
   playing() { const v = this.el && $('video', this.el); return !!(v && !v.paused); },
@@ -1921,9 +1928,10 @@ const Vid = {
       v.volume = +(localStorage.getItem('hubVidVol') ?? .8);
       if (CamDuck.active()) { if (CamDuck.saved && CamDuck.saved.video == null) CamDuck.saved.video = v.volume; v.volume = Math.min(CamDuck.saved?.video ?? v.volume, CamDuck.LEVEL); }  // v=82: a video started while ducked starts ducked
       if (window.Timers && Timers.paintFull) Timers.paintFull();  // v=82
-      v.addEventListener('play', () => { Vid.takeOver(); const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.pause; this.showUi(); Precip.check(); });
+      v.addEventListener('play', () => { if (!Vid.el || !Vid.el.contains(v)) { v.pause(); return; }  // v=83: ignore late play after close
+        Vid.takeOver(); const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.pause; this.showUi(); Precip.check(); });
       v.addEventListener('pause', () => { const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.play; this.clearHide(); Precip.check(); });
-      v.addEventListener('ended', () => this.next(true));
+      v.addEventListener('ended', () => { if (Vid.el && Vid.el.contains(v)) this.next(true); });
       v.addEventListener('timeupdate', () => Scrub.draw(this.media));
       v.addEventListener('durationchange', () => Scrub.draw(this.media));
       v.addEventListener('pointerup', ev => {
@@ -1945,18 +1953,32 @@ const Vid = {
     Vid.takeOver();  // v=80: stop regular music and hide the music bar so the video takes over
     this.go(this.i); Precip.check();
   },
+  stale(seq, v) { return seq !== this.seq || !this.el || !v || !this.el.contains(v); },  // v=83
+  unload(v) {
+    if (!v) return;
+    try { v.pause(); } catch (e) {}
+    v.onerror = null; v.oncanplay = null; v.onloadedmetadata = null; v.onplay = null; v.onloadeddata = null;
+    if (this.hls) { try { this.hls.stopLoad(); } catch (e) {} try { this.hls.detachMedia(); } catch (e) {} try { this.hls.destroy(); } catch (e) {} this.hls = null; }
+    try { v.removeAttribute('src'); v.srcObject = null; v.load(); } catch (e) {}
+  },
   async teardown() {
-    if (this.hls) { this.hls.destroy(); this.hls = null; }
+    if (this.hls) { try { this.hls.stopLoad(); } catch (e) {} try { this.hls.detachMedia(); } catch (e) {} try { this.hls.destroy(); } catch (e) {} this.hls = null; }
     if (this.session) { POST('/api/plex/vstop/' + this.session).catch(() => {}); this.session = null; }
   },
   async go(i) {
+    const seq = ++this.seq;  // v=83: any older load that resolves later is ignored
+    if (this.ac) { try { this.ac.abort(); } catch (e) {} }
+    const ac = this.ac = (typeof AbortController === 'function') ? new AbortController() : null;
+    const signal = ac ? ac.signal : undefined;
     this.i = i; await this.teardown();
+    if (this.stale(seq, this.el && $('video', this.el))) return;
     const v = $('video', this.el); let it = this.list[i];
     const isJf = it.src === 'jellyfin' || Music.source === 'jellyfin';
     try {
-      if (isJf) { if (!it.duration) it = this.list[i] = { ...it, ...(await GET('/api/jellyfin/vmeta/' + encodeURIComponent(it.key))) }; }
-      else if (!it.vcodec) it = this.list[i] = { ...it, ...(await GET('/api/plex/vmeta/' + it.key)) };
-    } catch (e) {}
+      if (isJf) { if (!it.duration) { const m = await GET('/api/jellyfin/vmeta/' + encodeURIComponent(it.key), signal); if (this.stale(seq, v)) return; it = this.list[i] = { ...it, ...m }; } }
+      else if (!it.vcodec) { const m = await GET('/api/plex/vmeta/' + it.key, signal); if (this.stale(seq, v)) return; it = this.list[i] = { ...it, ...m }; }
+    } catch (e) { if (this.stale(seq, v)) return; }
+    if (this.stale(seq, v)) return;
     const tb = $('.vt b', this.el), ts = $('.vt span', this.el);
     const titleText = (it.show && it.code) ? `${it.show} — ${it.code} · ${it.title || ''}` : (it.code ? `${it.code} · ${it.title || ''}` : (it.title || ''));
     const subText = (it.show && it.code) ? (it.year ? String(it.year) : '') : (it.artist || (it.year ? String(it.year) : ''));
@@ -1966,24 +1988,32 @@ const Vid = {
     try {
       if (isJf) {
         let retried = false;
-        v.onerror = () => { if (!retried) { retried = true; v.src = '/api/jellyfin/vtranscode/' + encodeURIComponent(it.key); v.play().catch(() => {}); } };
+        v.onerror = () => { if (this.stale(seq, v)) return; if (!retried) { retried = true; v.src = '/api/jellyfin/vtranscode/' + encodeURIComponent(it.key); v.play().catch(() => {}); } };
         v.src = '/api/jellyfin/vstream/' + encodeURIComponent(it.key);
       } else if (this.canDirect(it)) {
         v.onerror = null;
         v.src = `/api/plex/direct/${it.key}`;
       } else {
         v.onerror = null;
-        const r = await GET('/api/plex/vplay/' + it.key); this.session = r.session;
+        const r = await GET('/api/plex/vplay/' + it.key, signal);
+        if (this.stale(seq, v)) { if (r && r.session) POST('/api/plex/vstop/' + r.session).catch(() => {}); return; }  // v=83: closed mid-load: stop the transcode session
+        this.session = r.session;
         if (v.canPlayType('application/vnd.apple.mpegurl')) v.src = r.url;
-        else { await loadHls(); this.hls = new Hls({ maxBufferLength: 30 }); this.hls.loadSource(r.url); this.hls.attachMedia(v);
-          this.hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) toast('⚠️ Video stream error: ' + d.details); }); }
+        else { await loadHls(); if (this.stale(seq, v)) return;
+          this.hls = new Hls({ maxBufferLength: 30 }); this.hls.loadSource(r.url); this.hls.attachMedia(v);
+          this.hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && !this.stale(seq, v)) toast('⚠️ Video stream error: ' + d.details); }); }
       }
+      if (this.stale(seq, v)) return;
       v.play().catch(() => {});
-    } catch (e) { fail(e); }
+    } catch (e) { if (this.stale(seq, v) || (e && e.name === 'AbortError')) return; fail(e); }
   },
   async close() {
+    this.seq++;  // v=83: invalidate any in-flight open/metadata/stream setup
+    if (this.ac) { try { this.ac.abort(); } catch (e) {} this.ac = null; }
     this.clearHide();
-    const v = this.el && $('video', this.el); if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    if (typeof CamDuck !== 'undefined' && CamDuck._raf) { cancelAnimationFrame(CamDuck._raf.video); CamDuck._raf.video = 0; CamDuck._cur.video = null; }
+    const v = this.el && $('video', this.el);
+    this.unload(v);
     await this.teardown();
     this.el?.remove(); this.el = null; Precip.check();
     MiniBar.render();  // v=80: music bar comes back once the video is closed
@@ -1992,11 +2022,17 @@ const Vid = {
     // v=80: regular music stops (paused, queue kept) and its bar hides while a video is open
     if (!P.a.paused) P.a.pause();
     P.pausedByDim = false;
-    if (typeof Sp !== 'undefined' && Sp.playing) { Sp.pausedByDim = false; Sp.pauseForPlex(); }
+    if (typeof Sp !== 'undefined' && Sp.playing) { Sp.pausedByDim = false; Sp._vidPause = true; Sp.pauseForPlex(); }  // v=83: ignore stale 'playing' reports until Spotify reports paused
     if (typeof Ha !== 'undefined' && Ha.st && Ha.st.state === 'playing' && Now.src === 'ha') Ha.toggle();
     if (!keepGoing) MiniBar.render();
   },
 };
+// v=83: Escape closes the music video player (full or PiP) unless a modal/dialog is open above it
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !Vid.el) return;
+  if (document.querySelector('#modalRoot .modal-bg, .uidlg')) return;
+  e.preventDefault(); Vid.close();
+});
 window.SpotifyLink = SpotifyLink; window.NowFull = NowFull; window.Now = Now; window.Sp = Sp; window.P = P; window.Vid = Vid; window.Music = Music; window.MiniBar = MiniBar;
 
 /* ================= v=26: Spotify performance, self-healing player, volume sync ================= */
