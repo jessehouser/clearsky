@@ -87,7 +87,10 @@ const Timers = {
   // ---- alarm banner ----
   paintAlarm() {
     const r = this.ringing(); let el = $('#tmAlarm');
+    if (window.CamDuck) CamDuck.setReason('timer', r.length > 0);  // v=82: ringing timer ducks music and music video
+    if (window.Timers) Timers.paintFull();
     if (!r.length) { if (el) el.remove(); document.body.classList.remove('tm-ringing'); clearInterval(this.alarmT); this.alarmT = null; this.lastRing = ''; return; }
+
     document.body.classList.add('tm-ringing');
     if (!el) { el = document.createElement('div'); el.id = 'tmAlarm'; el.className = 'tmalarm'; document.body.appendChild(el); }
     const key = r.map(t => t.id).join(',') + '|' + this.blocked;
@@ -151,6 +154,30 @@ const Timers = {
     }).join('');
     $$('[data-tm]', el).forEach(b => b.onclick = () => { this.unlockAudio(); this.act(+b.dataset.id, b.dataset.tm, b.dataset.s ? +b.dataset.s : null); });
   },
+};
+// v=82: active/ringing timers on the fullscreen music (Now Playing) view and the fullscreen video player
+Timers.paintFull = function () {
+  const hosts = [document.querySelector('.nowfull'), document.querySelector('.vidfull')].filter(Boolean);
+  for (const host of hosts) {
+    let el = host.querySelector(':scope > .nftime');
+    const ring = this.ringing();
+    const act = this.list.filter(t => t.state !== 'ringing' && !ring.includes(t));
+    if (!ring.length && !act.length) { if (el) el.remove(); continue; }
+    if (!el) { el = document.createElement('div'); el.className = 'nftime glass'; host.appendChild(el); }
+    let html = '';
+    if (ring.length) {
+      html = ring.map(t => `<span class="nftrow ring"><span class="tmico">⏰</span><b>${esc(t.name || 'Timer')} done</b><button type="button" class="btn primary" data-tm="dismiss" data-id="${t.id}">Dismiss</button></span>`).join('');
+    } else {
+      const soon = act.slice().sort((a, b) => this.left(a) - this.left(b))[0];
+      html = `<button type="button" class="nftrow" data-tmgo="1"><span class="tmico">⏱</span><b>${this.fmt(this.left(soon))}</b>${soon.name ? `<span class="tmnm">${esc(soon.name)}</span>` : ''}${soon.state === 'paused' ? '<span class="tmnm">paused</span>' : ''}${act.length > 1 ? ` <span class="tmmore">+${act.length - 1}</span>` : ''}</button>`;
+    }
+    if (el.dataset.k !== html) {
+      el.dataset.k = html; el.innerHTML = html;
+      el.querySelectorAll('[data-tm]').forEach(b => b.onclick = e => { e.stopPropagation(); this.unlockAudio(); this.act(+b.dataset.id, b.dataset.tm, null); });
+      const g = el.querySelector('[data-tmgo]'); if (g) g.onclick = e => { e.stopPropagation(); this.goto(); };
+    }
+    el.classList.toggle('ring', ring.length > 0);
+  }
 };
 window.Timers = Timers;
 Timers.start();

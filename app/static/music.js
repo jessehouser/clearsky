@@ -789,6 +789,7 @@ const NowFull = {
       this.bindSwipe();
     }
     this.key = null; this.refresh(); Precip.check?.();
+    if (window.Timers) Timers.paintFull();  // v=82
   },
   close() {
     if (!this.el) return;
@@ -1835,7 +1836,7 @@ const Vid = {
     const sc = $('[data-scrub]', bar);
     if (sc) { sc._scrubBound = false; Scrub.bind(bar, this.media); Scrub.draw(this.media); }
     const vol = $('[data-vvol]', bar);
-    if (vol) vol.oninput = e => { const v = $('video', this.el); if (v) { v.volume = +e.target.value; localStorage.setItem('hubVidVol', v.volume); } };
+    if (vol) vol.oninput = e => { const v = $('video', this.el); if (v) { v.volume = +e.target.value; localStorage.setItem('hubVidVol', v.volume); if (CamDuck.active()) CamDuck.userSet('video', +e.target.value); } };  // v=82
   },
   hideTimer: 0,
   clearHide() { clearTimeout(this.hideTimer); this.hideTimer = 0; if (this.el) this.el.classList.remove('vid-hideui'); },
@@ -1918,6 +1919,8 @@ const Vid = {
       try { v.disableRemotePlayback = true; } catch (e) {}
       v.controlsList && (v.controlsList.value = 'nodownload noplaybackrate noremoteplayback');
       v.volume = +(localStorage.getItem('hubVidVol') ?? .8);
+      if (CamDuck.active()) { if (CamDuck.saved && CamDuck.saved.video == null) CamDuck.saved.video = v.volume; v.volume = Math.min(CamDuck.saved?.video ?? v.volume, CamDuck.LEVEL); }  // v=82: a video started while ducked starts ducked
+      if (window.Timers && Timers.paintFull) Timers.paintFull();  // v=82
       v.addEventListener('play', () => { Vid.takeOver(); const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.pause; this.showUi(); Precip.check(); });
       v.addEventListener('pause', () => { const b = this.el && $('[data-vv=toggle]', this.el); if (b) b.innerHTML = MI.play; this.clearHide(); Precip.check(); });
       v.addEventListener('ended', () => this.next(true));
@@ -2187,9 +2190,12 @@ if (Now.src === 'ha') Ha.loadStatus().then(s => { if (s.linked) Ha.start(); });
 /* ================= v=80: camera sound ducks music to 5% (never pauses it) ================= */
 const CamDuck = {
   LEVEL: 0.05,
+  RAMP: 400,           // v=82: duck/restore ramps smoothly over ~400 ms
   cams: new Set(),     // camera <video> elements currently playing sound
-  saved: null,         // pre-duck volumes { plex, spotify, ha }, captured once when ducking starts
-  active() { return this.cams.size > 0; },
+  reasons: new Set(),  // v=82: 'camera' (a camera is unmuted) and/or 'timer' (a timer is ringing)
+  saved: null,         // pre-duck volumes { plex, spotify, ha, video }, captured once when ducking starts
+  _raf: {}, _cur: {},
+  active() { return this.reasons.size > 0; },
   sync(v, id) {
     if (!v) return;
     const on = v.isConnected && !v.muted && !v.classList.contains('hidden');
@@ -2199,30 +2205,84 @@ const CamDuck = {
   drop(v) { if (this.cams.delete(v)) this.apply(); },
   clear() { if (this.cams.size) { this.cams.clear(); this.apply(); } },
   prune() { for (const v of [...this.cams]) if (!v.isConnected || v.muted || v.classList.contains('hidden')) this.cams.delete(v); },
+  // v=82: timer alarm joins the same ducking state; stays ducked while any reason is active
+  setReason(name, on) { const had = this.reasons.has(name); if (on) this.reasons.add(name); else this.reasons.delete(name); if (had !== !!on) this.apply(); },
   players() {
     const out = [['plex', P]];
     if (typeof Sp !== 'undefined') out.push(['spotify', Sp]);
     if (typeof Ha !== 'undefined') out.push(['ha', Ha]);
     return out;
   },
+  vid() { return typeof Vid !== 'undefined' && Vid.el ? $('video', Vid.el) : null; },
+  current(k) {
+    if (this._cur[k] != null) return this._cur[k];
+    try {
+      if (k === 'video') { const v = this.vid(); return v ? v.volume : +(localStorage.getItem('hubVidVol') ?? .8); }
+      const p = (this.players().find(([n]) => n === k) || [])[1];
+      return p ? +p.volume() : null;
+    } catch (e) { return null; }
+  },
   apply() {
     this.prune();
-    if (this.cams.size) {
-      if (!this.saved) { this.saved = {}; for (const [k, p] of this.players()) { try { this.saved[k] = +p.volume(); } catch (e) {} } }
-      for (const [k, p] of this.players()) this.out(k, p, Math.min(this.saved[k] ?? 1, this.LEVEL));
+    if (this.cams.size) this.reasons.add('camera'); else this.reasons.delete('camera');
+    if (this.reasons.size) {
+      if (!this.saved) {
+        this.saved = {};
+        for (const [k, p] of this.players()) { try { this.saved[k] = +p.volume(); } catch (e) {} }
+        const v = this.vid(); if (v) this.saved.video = v.volume;
+      } else if (this.saved.video == null) { const v = this.vid(); if (v) this.saved.video = +(localStorage.getItem('hubVidVol') ?? v.volume); }
+      for (const [k, p] of this.players()) this.out(k, Math.min(this.saved[k] ?? 1, this.LEVEL));
+      if (this.saved.video != null) this.out('video', Math.min(this.saved.video, this.LEVEL));
     } else if (this.saved) {
       const sv = this.saved; this.saved = null;
-      for (const [k, p] of this.players()) if (sv[k] != null && isFinite(sv[k])) this.out(k, p, sv[k]);
+      for (const [k, p] of this.players()) if (sv[k] != null && isFinite(sv[k])) this.out(k, sv[k]);
+      if (sv.video != null && isFinite(sv.video)) this.out('video', sv.video);
     }
   },
-  // set the audible volume without touching the user's saved preference (hubVol / hubSpVol)
-  out(k, p, v) {
+  // smooth ramp for local media elements; cancels any in-flight ramp for that target
+  rampEl(k, el, to) {
+    if (!el) return;
+    cancelAnimationFrame(this._raf[k]); this._raf[k] = 0;
+    const from = el.volume;
+    if (Math.abs(from - to) < 0.001 || typeof requestAnimationFrame !== 'function') { el.volume = to; this._cur[k] = null; return; }
+    const t0 = performance.now(), self = this;
+    const step = now => {
+      const f = Math.min(1, (now - t0) / self.RAMP), e = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+      try { el.volume = Math.max(0, Math.min(1, from + (to - from) * e)); } catch (x) {}
+      self._cur[k] = el.volume;
+      if (f < 1) self._raf[k] = requestAnimationFrame(step); else { self._raf[k] = 0; self._cur[k] = null; }
+    };
+    this._raf[k] = requestAnimationFrame(step);
+  },
+  rampSdk(to) {
+    const k = 'spotify', pl = Sp.sdk && Sp.sdk.player; if (!pl) return;
+    cancelAnimationFrame(this._raf[k]); this._raf[k] = 0;
+    const self = this;
+    pl.getVolume().then(from => {
+      const t0 = performance.now();
+      const step = now => {
+        const f = Math.min(1, (now - t0) / self.RAMP), e = f < .5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+        pl.setVolume(Math.max(0, Math.min(1, from + (to - from) * e))).catch(() => {});
+        if (f < 1) self._raf[k] = requestAnimationFrame(step); else self._raf[k] = 0;
+      };
+      self._raf[k] = requestAnimationFrame(step);
+    }).catch(() => { pl.setVolume(to).catch(() => {}); });
+  },
+  // set the audible volume without touching the user's saved preference (hubVol / hubSpVol / hubVidVol)
+  out(k, v) {
     v = Math.max(0, Math.min(1, +v));
     try {
-      if (k === 'plex') { P.a.volume = v; return; }
-      if (k === 'ha') { Ha.setVolume(v); return; }
+      if (k === 'plex') { this.rampEl(k, P.a, v); return; }
+      if (k === 'video') { this.rampEl(k, this.vid(), v); return; }
+      if (k === 'ha') {  // v=82: never call Home Assistant when it isn't linked (it answered 409 and toasted)
+        if (!Ha.status || !Ha.status.linked) return;
+        if (Ha.st) Ha.st.volume = v;
+        clearTimeout(this._haT);
+        this._haT = setTimeout(() => { Ha.c('volume', v); }, 300);
+        return;
+      }
       if (k === 'spotify') {
-        if (Sp.local && Sp.local() && Sp.sdk.player) { Sp.sdk.player.setVolume(v).catch(() => {}); return; }
+        if (Sp.local && Sp.local() && Sp.sdk && Sp.sdk.player) { this.rampSdk(v); return; }
         if (Sp.mock) return;
         if (!Sp.status?.connected) return;
         clearTimeout(this._spT);
@@ -2234,8 +2294,7 @@ const CamDuck = {
   userSet(src, v) {
     if (!this.active() || !this.saved) return false;
     this.saved[src] = Math.max(0, Math.min(1, +v));
-    const [, p] = this.players().find(([k]) => k === src) || [];
-    if (p) this.out(src, p, Math.min(this.saved[src], this.LEVEL));
+    this.out(src, Math.min(this.saved[src], this.LEVEL));
     return true;
   },
   shown(src, actual) { return this.active() && this.saved && this.saved[src] != null ? this.saved[src] : actual; },

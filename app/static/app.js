@@ -208,7 +208,7 @@ function showOsk(t) {
   if (!oskEnabled()) return;
   const fresh = OSK.el.classList.contains('hidden') || OSK.target !== t;
   OSK.target = t;
-  if (fresh) { OSK.sym = false; if (!OSK.caps) OSK.shift = false; OSK.el.classList.remove('hidden'); document.body.classList.add('osk-open'); renderOsk(); setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50); }
+  if (fresh) { OSK.sym = false; if (!OSK.caps) OSK.shift = true; OSK.el.classList.remove('hidden'); document.body.classList.add('osk-open'); renderOsk(); setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50); }  // v=82: OSK starts capitalized
 }
 function hideOsk() { OSK.el?.classList.add('hidden'); document.body.classList.remove('osk-open'); OSK.target = null; }
 function oskKey(k) {
@@ -420,8 +420,8 @@ const Ring = {
   R: 21, st: null, check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.8l4.4 4.4L18.5 7.6"/></svg>', // st = { done, total }
   html() { const C = 2 * Math.PI * Ring.R;
     if (window.FI && FI.on()) { const rr = a => `<rect class="${a}" x="8.1" y="8.1" width="31.8" height="31.8" rx="5.9"`; // Freighter: progress runs round the plate's frame
-      return `<span class="ringwrap fring" id="chRing"><svg class="ring" viewBox="0 0 48 48" aria-hidden="true">${rr('rtrack')}/>${rr('rbar')} pathLength="${C.toFixed(2)}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${FI.choresGlyph}</span>`; }
-    return `<span class="ringwrap" id="chRing"><svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle class="rtrack" cx="24" cy="24" r="${Ring.R}"/><circle class="rbar" cx="24" cy="24" r="${Ring.R}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}" transform="rotate(-90 24 24)"/></svg>${Ring.check}</span>`; },
+      return `<span class="ringwrap fring" id="chRing"><svg class="ring" viewBox="0 0 48 48" aria-hidden="true">${rr('rtrack')}/>${rr('rbar')} pathLength="${C.toFixed(2)}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(Ring.st ? C * (1 - (Ring.st.total ? Math.min(1, Ring.st.done / Ring.st.total) : 1)) : C).toFixed(2)}"/></svg>${FI.choresGlyph}</span>`; }
+    return `<span class="ringwrap" id="chRing"><svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle class="rtrack" cx="24" cy="24" r="${Ring.R}"/><circle class="rbar" cx="24" cy="24" r="${Ring.R}" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(Ring.st ? C * (1 - (Ring.st.total ? Math.min(1, Ring.st.done / Ring.st.total) : 1)) : C).toFixed(2)}" transform="rotate(-90 24 24)"/></svg>${Ring.check}</span>`; },
   calc(list, hist) {
     const today = ymd(new Date());
     const open = (list || []).filter(c => c.active !== 0 && (c.status === 'today' || c.status === 'overdue')).length;
@@ -1709,3 +1709,29 @@ window.addEventListener('hashchange', () => {
   Night.check(); try { Rewards.ready = true; Rewards.syncBtn(); Rewards.announce(); } catch (e) {}
 })();
 window.Tabs = Tabs; window.Nav = Nav; window.TabsCard = TabsCard; window.Ring = Ring; window.Chores = Chores; window.Fanfare = Fanfare; window.HubS = S; window.Cams = Cams; // exposed for diagnostics/tests
+
+/* v=82: keep browser autofill/history popups from opening over text fields (password/PIN fields keep their own autocomplete) */
+(() => {
+  const skip = new Set(['password', 'checkbox', 'radio', 'range', 'file', 'hidden', 'button', 'submit', 'color']);
+  const fix = el => {
+    if (!el || el.nodeType !== 1) return;
+    const tag = el.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    if (tag === 'INPUT' && skip.has(type)) return;
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    if (ac && ac !== 'off' && ac !== 'on') return;  // explicit tokens such as new-password stay
+    el.setAttribute('autocomplete', 'off');
+    el.setAttribute('data-lpignore', 'true');
+    el.setAttribute('data-1p-ignore', 'true');
+    el.setAttribute('data-form-type', 'other');
+    if (!el.hasAttribute('autocorrect')) el.setAttribute('autocorrect', 'off');
+  };
+  const scan = root => { if (!root || root.nodeType !== 1 && root.nodeType !== 9) return; if (root.nodeType === 1) fix(root); root.querySelectorAll && root.querySelectorAll('input,textarea').forEach(fix); };
+  const start = () => {
+    scan(document);
+    new MutationObserver(ms => { for (const m of ms) m.addedNodes.forEach(scan); }).observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('focusin', e => fix(e.target), true);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
